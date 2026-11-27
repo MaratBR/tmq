@@ -1,6 +1,7 @@
 use crate::api::account::{ChangeUsername, DeleteAccount};
 use crate::api::auth::{SignIn, SignOut, SignUp, current_user};
 use crate::api::{ApiError, UserView};
+use crate::ui::lang_picker::texts;
 use leptos::prelude::*;
 
 /// Signed-in user plus every action that can change who that is.
@@ -47,4 +48,21 @@ impl Auth {
 
 pub fn use_auth() -> Auth {
     expect_context()
+}
+
+/// Shown over the sign-in and sign-up forms, which stay visible but off, to a signed-in user.
+#[component]
+pub fn SignedInNote(username: String) -> impl IntoView {
+    let auth = use_auth();
+    let t = texts();
+    view! {
+        <div class="auth__signed-in" role="status">
+            <p class="auth__note">
+                {t.signed_in_before}<strong>{username}</strong>{t.signed_in_after}
+            </p>
+            <ActionForm action=auth.sign_out attr:class="auth__sign-out">
+                <button type="submit" class="button button--secondary">{t.sign_out}</button>
+            </ActionForm>
+        </div>
+    }
 }

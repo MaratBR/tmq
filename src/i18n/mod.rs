@@ -244,6 +244,9 @@ pub struct Texts {
     pub make_admin: &'static str,
     pub remove_admin: &'static str,
     pub sign_ups_closed: &'static str,
+    /// "{before}<username>{after}" on the sign-in and sign-up pages
+    pub signed_in_before: &'static str,
+    pub signed_in_after: &'static str,
     /// Maximum length.
     pub err_site_name: fn(usize) -> String,
     pub err_demote_self: &'static str,

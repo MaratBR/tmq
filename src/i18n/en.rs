@@ -169,6 +169,8 @@ pub static TEXTS: Texts = Texts {
     make_admin: "Make admin",
     remove_admin: "Remove admin",
     sign_ups_closed: "Sign-ups are closed.",
+    signed_in_before: "You are signed in as ",
+    signed_in_after: ". Sign out to use another account.",
     err_site_name: |max| format!("Site name must be 1–{max} characters on one line."),
     err_demote_self: "You cannot remove your own admin role.",
     err_last_admin: "The site needs at least one admin.",

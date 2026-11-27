@@ -197,6 +197,8 @@ pub static TEXTS: Texts = Texts {
     make_admin: "Сделать администратором",
     remove_admin: "Снять администратора",
     sign_ups_closed: "Регистрация закрыта.",
+    signed_in_before: "Вы вошли как ",
+    signed_in_after: ". Выйдите, чтобы войти в другой аккаунт.",
     err_site_name: |max| {
         format!(
             "Название сайта должно быть от 1 до {max} {} в одну строку.",
