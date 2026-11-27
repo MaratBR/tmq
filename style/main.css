@@ -1,0 +1,76 @@
+/* Base */
+:root {
+  --color-bg: #fafafa;
+  --color-surface: #fff;
+  --color-text: #1a1a1a;
+  --color-muted: #6b6b6b;
+  --color-border: #d9d9d9;
+  --color-accent: #1a1a1a;
+  --color-accent-text: #fff;
+  --color-error: #b3261e;
+  --radius: 6px;
+  --space: 1rem;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+a { color: inherit; }
+
+/* Header */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space);
+  border-bottom: 1px solid var(--color-border);
+}
+.header__brand { font-weight: 700; text-decoration: none; }
+.header__nav { display: flex; align-items: center; gap: var(--space); }
+.header__nav form { margin: 0; }
+.header__link { text-decoration: none; }
+.header__link:hover { text-decoration: underline; }
+.header__user { color: var(--color-muted); }
+
+/* Page */
+.page { max-width: 40rem; margin: 0 auto; padding: calc(var(--space) * 2) var(--space); }
+.page__empty { color: var(--color-muted); }
+
+/* Home */
+.home__title { margin: 0 0 calc(var(--space) / 2); font-size: 2rem; }
+.home__text { margin: 0; color: var(--color-muted); }
+
+/* Auth */
+.auth { max-width: 22rem; margin: 0 auto; }
+.auth__title { margin: 0 0 var(--space); font-size: 1.5rem; }
+.auth__form { display: flex; flex-direction: column; gap: var(--space); }
+.auth__error { margin: 0; color: var(--color-error); }
+.auth__switch { margin-top: var(--space); color: var(--color-muted); }
+
+/* Field */
+.field { display: flex; flex-direction: column; gap: 0.25rem; }
+.field__label { font-weight: 500; }
+.field__hint { font-size: 0.85rem; color: var(--color-muted); }
+.field__input {
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+.field__input:focus { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+
+/* Button */
+.button {
+  padding: 0.5rem 1rem;
+  font: inherit;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.button:disabled { opacity: 0.6; cursor: default; }
+.button--primary { background: var(--color-accent); color: var(--color-accent-text); }
+.button--link { padding: 0; background: none; text-decoration: underline; color: inherit; }
