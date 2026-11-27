@@ -6,6 +6,11 @@ use super::store::AccountStore;
 use super::user::{Password, User, UserId, Username};
 use sqlx::SqlitePool;
 
+/// First account on an empty database. Its password skips the policy so
+/// the first sign-in is easy; it must be changed after.
+pub const DEFAULT_ADMIN: &str = "admin";
+const DEFAULT_ADMIN_PASSWORD: &str = "admin";
+
 #[derive(Clone)]
 pub struct AccountService {
     store: AccountStore,
@@ -22,6 +27,28 @@ impl AccountService {
     pub fn new(pool: SqlitePool) -> Self {
         Self {
             store: AccountStore::new(pool),
+        }
+    }
+
+    /// Create the default admin if there are no users yet.
+    /// `None` when users exist.
+    pub async fn create_default_admin(&self) -> Result<Option<UserId>, AccountError> {
+        if self.store.has_users().await? {
+            return Ok(None);
+        }
+        let username = Username::parse(DEFAULT_ADMIN)?;
+        let hash = Password::unchecked(DEFAULT_ADMIN_PASSWORD).hash().await?;
+        self.store.insert_first_user(&username, &hash).await
+    }
+
+    /// Whether the default admin exists with its default password.
+    pub async fn default_admin_password_unchanged(&self) -> Result<bool, AccountError> {
+        match self.store.user_by_username(DEFAULT_ADMIN).await? {
+            Some(user) => Ok(user
+                .password_hash
+                .matches(DEFAULT_ADMIN_PASSWORD.into())
+                .await?),
+            None => Ok(false),
         }
     }
 
@@ -127,6 +154,26 @@ mod tests {
     }
 
     const PW: &str = "correct horse";
+
+    #[tokio::test]
+    async fn default_admin_only_on_empty_db() {
+        let svc = service().await;
+        assert!(!svc.default_admin_password_unchanged().await.unwrap());
+        let id = svc.create_default_admin().await.unwrap().unwrap();
+        assert_eq!(svc.create_default_admin().await.unwrap(), None);
+
+        let (admin, here) = svc.sign_in("admin", "admin".into()).await.unwrap();
+        assert_eq!(admin.id, id);
+        assert!(svc.default_admin_password_unchanged().await.unwrap());
+        svc.change_password(&admin, &here, "admin".into(), PW.into())
+            .await
+            .unwrap();
+        assert!(!svc.default_admin_password_unchanged().await.unwrap());
+
+        let other = service().await;
+        other.register("alice", PW.into()).await.unwrap();
+        assert_eq!(other.create_default_admin().await.unwrap(), None);
+    }
 
     #[tokio::test]
     async fn register_then_sign_in() {

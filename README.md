@@ -7,31 +7,38 @@ Rust end to end: [Leptos](https://leptos.dev) (SSR + hydration) on [Axum](https:
 ## Dev
 
 ```sh
-rustup target add wasm32-unknown-unknown
-cargo install cargo-leptos
-cargo leptos watch        # http://127.0.0.1:4040
+make setup        # once: wasm target + cargo-leptos
+make dev          # http://127.0.0.1:4040, reloads on change; sign in as admin / admin
+make check        # fmt, clippy, wasm check, tests
+make reset-db     # after editing a migration (next start re-creates admin and /s/0)
 ```
+
+`make` lists every target.
 
 ## Release
 
 ```sh
-cargo leptos build --release
+make dist
 ```
 
-Ship `target/release/tmq` plus the `target/site` dir. Migrations run on start.
+Builds the release binary and puts it in `dist/` with its `site/` assets and `run.sh`.
+Copy the folder to the server and start `run.sh`. It sets `LEPTOS_ENV=PROD`, `LEPTOS_SITE_ROOT=site`
+and `LEPTOS_SITE_ADDR=127.0.0.1:4040` unless they are already set. Migrations run on start.
 
 ## Config (env)
 
 | Var | Default | Note |
 |---|---|---|
 | `DATABASE_URL` | `sqlite://tmq.db` | Created if missing. |
-| `LEPTOS_SITE_ADDR` | `127.0.0.1:4040` | Use `0.0.0.0:4040` to listen on all hosts. |
-| `LEPTOS_SITE_ROOT` | `target/site` | Static assets dir. |
+| `LEPTOS_SITE_ADDR` | `127.0.0.1:4040` | Use `0.0.0.0:4040` to listen on all hosts. The bare binary defaults to `127.0.0.1:3000`. |
+| `LEPTOS_SITE_ROOT` | `target/site` | Static assets dir. `run.sh` uses `site`. |
+| `LEPTOS_ENV` | `DEV` | Set `PROD` in production (`run.sh` does). |
 | `COOKIE_SECURE` | `true` | Set `false` only for plain-http deploys on a trusted network. |
 | `TMQ_CONFIG` | `tmq.toml` | Config file. Optional unless this var is set. |
 
-In dev (`cargo leptos watch`) the server seeds a sample survey with every question kind at
-`/s/0`, owned by user `dev` (password `dev-password`).
+First start on an empty database creates user `admin` with password `admin`, and a sample
+survey with every question kind at `/s/0` owned by it. The server logs a warning on each start
+until that password is changed (Account page). Change it before exposing the server.
 
 ## Config file (`tmq.toml`)
 
@@ -57,7 +64,7 @@ src/
     config.rs          tmq.toml
     db.rs              connect + migrate
     crypto.rs          argon2id hashing, randomness (shared)
-    dev.rs             dev seed: sample survey at /s/0
+    bootstrap.rs       first start: default admin + sample survey at /s/0
     files.rs           blob store for uploads (local dir stub)
     accounts/          context: users, passwords, sessions
       user.rs          domain: Username, Password, User
@@ -79,6 +86,8 @@ src/
     question.rs        survey question controls
     markdown.rs        safe Markdown rendering
 style/main.css         theme tokens (Blocky) + BEM styles
+deploy/run.sh          starts a dist folder with production defaults
+Makefile               dev, check, dist and other tasks
 migrations/            sql schema
 ```
 

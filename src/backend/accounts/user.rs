@@ -58,6 +58,11 @@ impl Password {
         }
     }
 
+    /// Skips the policy. Only for the default admin.
+    pub(super) fn unchecked(raw: &str) -> Self {
+        Self(raw.to_owned())
+    }
+
     pub fn within_max(raw: &str) -> bool {
         raw.chars().count() <= Self::MAX
     }

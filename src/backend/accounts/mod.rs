@@ -7,6 +7,6 @@ mod store;
 mod user;
 
 pub use error::AccountError;
-pub use service::AccountService;
+pub use service::{AccountService, DEFAULT_ADMIN};
 pub use session::{SESSION_TTL_SECS, SessionToken};
 pub use user::{Password, User, UserId, Username};

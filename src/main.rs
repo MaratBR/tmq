@@ -3,14 +3,14 @@
 async fn main() {
     use axum::Router;
     use axum::extract::DefaultBodyLimit;
-    use leptos::config::Env;
     use leptos::prelude::*;
     use leptos_axum::{LeptosRoutes, generate_route_list};
     use tmq::backend::{
         AppState,
         accounts::AccountService,
+        bootstrap,
         config::Config,
-        db, dev,
+        db,
         files::FileStore,
         surveys::{SurveyService, limits},
     };
@@ -39,9 +39,7 @@ async fn main() {
         cookie_secure: std::env::var("COOKIE_SECURE").map_or(true, |v| v != "false"),
     };
 
-    if leptos_options.env == Env::DEV {
-        dev::seed(&state).await;
-    }
+    bootstrap::run(&state).await;
 
     let app = Router::new()
         .leptos_routes_with_context(

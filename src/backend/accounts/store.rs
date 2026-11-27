@@ -45,6 +45,31 @@ impl AccountStore {
             .map_err(map_unique)
     }
 
+    pub async fn has_users(&self) -> Result<bool, AccountError> {
+        Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users)")
+            .fetch_one(&self.pool)
+            .await?)
+    }
+
+    /// Insert only while there are no users, in one statement so
+    /// concurrent starts cannot both add one. `None` if users exist.
+    pub async fn insert_first_user(
+        &self,
+        username: &Username,
+        hash: &PasswordHash,
+    ) -> Result<Option<UserId>, AccountError> {
+        sqlx::query_scalar(
+            "INSERT INTO users (username, password_hash)
+             SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM users) RETURNING id",
+        )
+        .bind(username.as_str())
+        .bind(&hash.0)
+        .fetch_optional(&self.pool)
+        .await
+        .map(|id| id.map(UserId))
+        .map_err(map_unique)
+    }
+
     /// Case-insensitive lookup (column is COLLATE NOCASE).
     pub async fn user_by_username(&self, username: &str) -> Result<Option<User>, AccountError> {
         let row: Option<UserRow> =

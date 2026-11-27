@@ -1,54 +1,40 @@
-//! Dev data: a sample survey with every question kind at `/s/0`.
+//! First start: on an empty database, create the default admin and a
+//! sample survey with every question kind at `/s/0`, owned by them.
 
 use super::AppState;
-use super::accounts::{AccountError, UserId};
+use super::accounts::{DEFAULT_ADMIN, UserId};
 use super::surveys::{
     AccessKey, ChoiceRules, Decimal, NewQuestion, NewSection, NewSurvey, NumberRules,
-    QuestionKind as K, SurveyError, SurveyFlags,
+    QuestionKind as K, SurveyFlags,
 };
+use leptos::logging::{error, log, warn};
 
-const OWNER: &str = "dev";
-const OWNER_PASSWORD: &str = "dev-password";
-
-/// Create the sample survey and its owner unless the survey exists.
-pub async fn seed(state: &AppState) {
-    let key = AccessKey::parse("0").expect("valid key");
-    match state.surveys.get(key).await {
-        Ok(_) => return,
-        Err(SurveyError::NotFound) => {}
-        Err(e) => return leptos::logging::error!("dev seed: {e}"),
+/// Run on every start. Warns while the admin keeps the default password.
+pub async fn run(state: &AppState) {
+    match state.accounts.create_default_admin().await {
+        Ok(Some(admin)) => {
+            log!("created user {DEFAULT_ADMIN} with password {DEFAULT_ADMIN}");
+            sample_survey(state, admin).await;
+        }
+        Ok(None) => {}
+        Err(e) => error!("default admin: {e}"),
     }
-    let result = async {
-        let owner = owner(state).await?;
-        let survey = sample(state.surveys.uploads_enabled());
-        state
-            .surveys
-            .create_with_key(owner, survey, key)
-            .await
-            .map_err(|e| e.to_string())
-    };
-    match result.await {
-        Ok(_) => leptos::logging::log!(
-            "dev seed: sample survey at /s/0, owner {OWNER} / {OWNER_PASSWORD}"
-        ),
-        Err(e) => leptos::logging::error!("dev seed: {e}"),
+    match state.accounts.default_admin_password_unchanged().await {
+        Ok(true) => {
+            warn!("user {DEFAULT_ADMIN} still has password {DEFAULT_ADMIN}: sign in and change it")
+        }
+        Ok(false) => {}
+        Err(e) => error!("default admin: {e}"),
     }
 }
 
-async fn owner(state: &AppState) -> Result<UserId, String> {
-    let accounts = &state.accounts;
-    let user = match accounts.register(OWNER, OWNER_PASSWORD.into()).await {
-        Ok((user, _)) => user,
-        Err(AccountError::UsernameTaken) => {
-            accounts
-                .sign_in(OWNER, OWNER_PASSWORD.into())
-                .await
-                .map_err(|e| format!("user {OWNER} exists with another password: {e}"))?
-                .0
-        }
-        Err(e) => return Err(e.to_string()),
-    };
-    Ok(user.id)
+async fn sample_survey(state: &AppState, owner: UserId) {
+    let key = AccessKey::parse("0").expect("valid key");
+    let survey = sample(state.surveys.uploads_enabled());
+    match state.surveys.create_with_key(owner, survey, key).await {
+        Ok(_) => log!("created sample survey at /s/0"),
+        Err(e) => error!("sample survey: {e}"),
+    }
 }
 
 fn question(kind: K, required: bool, text: &str, description: &str) -> NewQuestion {
