@@ -86,6 +86,15 @@ fn SurveyForm(survey: SurveyView) -> impl IntoView {
         <form node_ref=form class="survey" method="post" action=url
             enctype="multipart/form-data" on:submit=on_submit on:input=on_edit on:change=on_edit>
             <input type="hidden" name="key" value=survey.key/>
+            {survey.answered_before.then(|| view! {
+                <p class="survey__repeat" role="note">
+                    <svg class="survey__repeat-icon" width="20" height="20" viewBox="0 0 16 16" fill="none"
+                        stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M8 1.75 14.75 14H1.25z"></path><path d="M8 6.5v3.25M8 11.75v.5"></path>
+                    </svg>
+                    "You already sent answers to this survey from this browser. Sending again adds a second response."
+                </p>
+            })}
             <header class="survey__intro card card--intro">
                 <h1 class="survey__title">{survey.name}</h1>
                 <div class="survey__description markdown"

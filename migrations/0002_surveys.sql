@@ -1,7 +1,8 @@
 -- Surveys context. Kept compact: integer keys, STRICT types, no
 -- redundant indexes, answers stored WITHOUT ROWID.
 
--- flags: u32 bit set, see SurveyFlags (bit 0 save ip, bit 1 save user agent)
+-- flags: u32 bit set, see SurveyFlags (bit 0 save ip, bit 1 save user agent,
+--   bit 2 warn on double submit)
 -- access_key: random 63-bit int, shown as base62 in share links
 CREATE TABLE surveys (
     id            INTEGER PRIMARY KEY,

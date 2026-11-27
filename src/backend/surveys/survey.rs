@@ -43,7 +43,9 @@ pub struct SurveyFlags(u32);
 impl SurveyFlags {
     pub const SAVE_IP: Self = Self(1 << 0);
     pub const SAVE_USER_AGENT: Self = Self(1 << 1);
-    const KNOWN: u32 = Self::SAVE_IP.0 | Self::SAVE_USER_AGENT.0;
+    /// Warn a browser that already sent answers before it sends more.
+    pub const WARN_DOUBLE_SUBMIT: Self = Self(1 << 2);
+    const KNOWN: u32 = Self::SAVE_IP.0 | Self::SAVE_USER_AGENT.0 | Self::WARN_DOUBLE_SUBMIT.0;
 
     pub const fn empty() -> Self {
         Self(0)
@@ -699,6 +701,10 @@ pub(super) mod tests {
         assert_eq!(f.bits(), 0b11);
         assert!(f.contains(SurveyFlags::SAVE_IP));
         assert!(!SurveyFlags::empty().contains(SurveyFlags::SAVE_IP));
-        assert_eq!(SurveyFlags::from_bits(0b100), None);
+        assert_eq!(
+            SurveyFlags::from_bits(0b100),
+            Some(SurveyFlags::WARN_DOUBLE_SUBMIT)
+        );
+        assert_eq!(SurveyFlags::from_bits(0b1000), None);
     }
 }

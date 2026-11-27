@@ -158,7 +158,7 @@ fn sample(uploads: bool) -> NewSurvey {
         description: "Thanks for wanting to help out. Two short sections: who you are, \
                       and what you'd like to work on. Only the project maintainers see your answers."
             .into(),
-        flags: SurveyFlags::empty(),
+        flags: SurveyFlags::WARN_DOUBLE_SUBMIT,
         password: None,
         sections: vec![
             NewSection {
