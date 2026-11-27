@@ -139,7 +139,7 @@ src/
       number.rs        domain: Decimal (exact number answers)
       file.rs          domain: Upload, FileInfo, Download
       access_key.rs    random public id, base62 in links
-      service.rs       use cases (create, open, submit, responses…)
+      service.rs       use cases (create, update, open, submit, responses…)
       store.rs         sqlite persistence
   api/                 server fns: ui <-> backend boundary, typed ApiError
     admin.rs           admin page: counts, settings, user roles (admins only)
@@ -147,7 +147,10 @@ src/
     appearance.rs      light/dark choice (cookie)
     language.rs        request language: cookie, Accept-Language, config default
     survey.rs          answer a survey: load, submit (multipart)
+    editor.rs          make surveys: list mine, load for editing, create, save, delete
   ui/                  Leptos pages and components
+    pages/             one page per route: /surveys (mine), /surveys/new, /surveys/{key}/edit, /s/{key}…
+    survey_editor.rs   survey editor form: sections, questions, reorder, save, delete
     question.rs        survey question controls
     lang_picker.rs     header language menu; `texts()` for the page's language
     site.rs            site name for header and title, admin settings action

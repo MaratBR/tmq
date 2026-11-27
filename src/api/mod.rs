@@ -5,6 +5,7 @@ pub mod account;
 pub mod admin;
 pub mod appearance;
 pub mod auth;
+pub mod editor;
 mod error;
 pub mod language;
 #[cfg(feature = "ssr")]

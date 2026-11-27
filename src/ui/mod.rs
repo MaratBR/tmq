@@ -10,7 +10,9 @@ mod markdown;
 mod mode_switch;
 mod pages;
 mod question;
+mod sign_in_prompt;
 mod site;
+mod survey_editor;
 
 use auth::Auth;
 use header::Header;
@@ -19,7 +21,10 @@ use leptos_meta::{Html, Meta, MetaTags, Stylesheet, Title, provide_meta_context}
 use leptos_router::components::{Route, Router, Routes};
 use leptos_router::hooks::use_query_map;
 use leptos_router::{SsrMode, path};
-use pages::{AccountPage, AdminPage, HomePage, SignInPage, SignUpPage, SurveyDonePage, SurveyPage};
+use pages::{
+    AccountPage, AdminPage, EditSurveyPage, HomePage, MySurveysPage, NewSurveyPage, SignInPage,
+    SignUpPage, SurveyDonePage, SurveyPage,
+};
 use site::Site;
 
 pub fn shell(options: LeptosOptions) -> impl IntoView {
@@ -70,6 +75,9 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("account") view=AccountPage/>
                     // async: the not-found status for non-admins is set before headers go out
                     <Route path=path!("admin") view=AdminPage ssr=SsrMode::Async/>
+                    <Route path=path!("surveys") view=MySurveysPage/>
+                    <Route path=path!("surveys/new") view=NewSurveyPage/>
+                    <Route path=path!("surveys/:key/edit") view=EditSurveyPage/>
                     <Route path=path!("s/:key") view=SurveyPage/>
                     <Route path=path!("s/:key/done") view=SurveyDonePage/>
                 </Routes>

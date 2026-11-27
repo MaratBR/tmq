@@ -10,6 +10,10 @@ pub enum SurveyError {
     NotFound,
     #[error("wrong survey password")]
     WrongPassword,
+    /// Questions can't change once a survey has responses. The user can
+    /// delete it, or make a new one.
+    #[error("survey has responses")]
+    HasResponses,
     #[error("internal: {0}")]
     Internal(String),
 }

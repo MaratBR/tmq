@@ -1,0 +1,542 @@
+//! Survey editor: name, description, sections and their questions.
+//! State lives in signals in the browser; Save sends the whole survey.
+
+use crate::api::editor::{
+    DeleteSurvey, KindDraft, QuestionDraft, SectionDraft, SurveyDraft, create_survey, save_survey,
+};
+use crate::i18n::Texts;
+use crate::ui::form::FormStatus;
+use crate::ui::lang_picker::texts;
+use leptos::prelude::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// Draft of a new survey: one section with one short text question.
+pub fn blank_draft() -> SurveyDraft {
+    SurveyDraft {
+        name: String::new(),
+        description: String::new(),
+        sections: vec![blank_section()],
+    }
+}
+
+fn blank_section() -> SectionDraft {
+    SectionDraft {
+        description: String::new(),
+        questions: vec![QuestionDraft {
+            kind: KindDraft::Text,
+            required: false,
+            text: String::new(),
+            description: String::new(),
+        }],
+    }
+}
+
+/// Edits one survey. `key`: the survey's link key, `None` while it is new
+/// (Save then creates it). `responses` above 0 locks it.
+#[component]
+pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> impl IntoView {
+    let t = texts();
+    let locked = responses > 0;
+    let name = RwSignal::new(draft.name);
+    let description = RwSignal::new(draft.description);
+    let sections = RwSignal::new(
+        draft
+            .sections
+            .iter()
+            .map(SectionState::new)
+            .collect::<Vec<_>>(),
+    );
+
+    let save_key = key.clone();
+    let save = Action::new(move |draft: &SurveyDraft| {
+        let (draft, key) = (draft.clone(), save_key.clone());
+        async move {
+            match key {
+                Some(key) => save_survey(key, draft).await,
+                None => create_survey(draft).await,
+            }
+        }
+    });
+    let on_submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        let draft = SurveyDraft {
+            name: name.get_untracked(),
+            description: description.get_untracked(),
+            sections: sections
+                .get_untracked()
+                .iter()
+                .map(SectionState::draft)
+                .collect(),
+        };
+        save.dispatch(draft);
+    };
+    let add_section = move |_| {
+        sections.update(|v| v.push(SectionState::new(&blank_section())));
+    };
+
+    view! {
+        <form class="builder" on:submit=on_submit>
+            {locked.then(|| view! { <p class="builder__locked" role="note">{t.err_survey_has_responses}</p> })}
+            <div class="builder__intro card card--intro">
+                <label class="field">
+                    <span class="field__label">{t.survey_name}</span>
+                    <input class="textbox" type="text" bind:value=name required maxlength="200"/>
+                </label>
+                <label class="field">
+                    <span class="field__label">{t.survey_description}</span>
+                    <textarea class="textbox textbox--area" rows="4" maxlength="10000"
+                        bind:value=description></textarea>
+                    <span class="field__hint">{t.markdown_supported}</span>
+                </label>
+            </div>
+            <For each=move || sections.get() key=|s| s.id let:section>
+                <SectionEditor section sections/>
+            </For>
+            <button type="button" class="button button--outline" on:click=add_section>
+                {t.add_section}
+            </button>
+            <footer class="builder__footer">
+                <FormStatus result=save.value() success=t.survey_saved/>
+                <button type="submit" class="button button--primary"
+                    disabled=move || locked || save.pending().get()>{t.save_survey}</button>
+            </footer>
+        </form>
+        {key.map(|key| view! { <DangerZone key/> })}
+    }
+}
+
+#[component]
+fn SectionEditor(section: SectionState, sections: RwSignal<Vec<SectionState>>) -> impl IntoView {
+    let t = texts();
+    let id = section.id;
+    // read outside `update`: the signal is locked while it runs
+    let pos = move || sections.with(|v| v.iter().position(|s| s.id == id).unwrap_or(0));
+    let count = move || sections.with(Vec::len);
+    let questions = section.questions;
+    let add_question = move |_| {
+        questions.update(|v| v.push(QuestionState::new(&blank_section().questions[0])));
+    };
+    let heading_id = format!("section-{id}");
+    let labelled_by = heading_id.clone();
+
+    view! {
+        <section class="builder__section" aria-labelledby=labelled_by>
+            <div class="builder__section-head">
+                <span class="builder__number" aria-hidden="true">{move || pos() + 1}</span>
+                <h2 id=heading_id class="builder__heading">{move || (t.section_n)(pos() + 1)}</h2>
+                <Tools
+                    up=Callback::new(move |_| { let i = pos(); sections.update(|v| swap(v, i, i.wrapping_sub(1))) })
+                    down=Callback::new(move |_| { let i = pos(); sections.update(|v| swap(v, i, i + 1)) })
+                    remove=Callback::new(move |_| { let i = pos(); sections.update(|v| { v.remove(i); }) })
+                    first=Signal::derive(move || pos() == 0)
+                    last=Signal::derive(move || pos() + 1 == count())
+                    only=Signal::derive(move || count() == 1)
+                    remove_label=t.remove_section/>
+            </div>
+            <label class="field">
+                <span class="field__label">{t.section_intro}</span>
+                <textarea class="textbox textbox--area" rows="2" maxlength="10000"
+                    bind:value=section.description></textarea>
+                <span class="field__hint">{t.markdown_supported}</span>
+            </label>
+            <For each=move || questions.get() key=|q| q.id let:question>
+                <QuestionEditor question questions sections/>
+            </For>
+            <button type="button" class="button button--outline builder__add" on:click=add_question>
+                {t.add_question}
+            </button>
+        </section>
+    }
+}
+
+#[component]
+fn QuestionEditor(
+    question: QuestionState,
+    questions: RwSignal<Vec<QuestionState>>,
+    sections: RwSignal<Vec<SectionState>>,
+) -> impl IntoView {
+    let t = texts();
+    let id = question.id;
+    let pos = move || questions.with(|v| v.iter().position(|q| q.id == id).unwrap_or(0));
+    let count = move || questions.with(Vec::len);
+    // numbered across sections, as in error messages
+    let number = move || {
+        sections.with(|all| {
+            let mut n = 0;
+            for s in all {
+                let found = s.questions.with(|qs| {
+                    qs.iter()
+                        .position(|q| q.id == id)
+                        .map(|i| n + i + 1)
+                        .ok_or(qs.len())
+                });
+                match found {
+                    Ok(n) => return n,
+                    Err(len) => n += len,
+                }
+            }
+            n
+        })
+    };
+    let QuestionState { kind, .. } = question;
+    let heading_id = format!("question-{id}");
+    let labelled_by = heading_id.clone();
+    let kinds = Kind::ALL.map(|k| {
+        view! { <option value=k.code() selected=move || kind.get() == k>{k.label(t)}</option> }
+    });
+
+    view! {
+        <fieldset class="builder__question card" aria-labelledby=labelled_by>
+            <div class="builder__question-head">
+                <h3 id=heading_id class="builder__subheading">{move || (t.question_n)(number())}</h3>
+                <Tools
+                    up=Callback::new(move |_| { let i = pos(); questions.update(|v| swap(v, i, i.wrapping_sub(1))) })
+                    down=Callback::new(move |_| { let i = pos(); questions.update(|v| swap(v, i, i + 1)) })
+                    remove=Callback::new(move |_| { let i = pos(); questions.update(|v| { v.remove(i); }) })
+                    first=Signal::derive(move || pos() == 0)
+                    last=Signal::derive(move || pos() + 1 == count())
+                    only=Signal::derive(|| false)
+                    remove_label=t.remove_question/>
+            </div>
+            <label class="field">
+                <span class="field__label">{t.question_text}</span>
+                <input class="textbox" type="text" bind:value=question.text required maxlength="500"/>
+            </label>
+            <label class="field">
+                <span class="field__label">{t.question_details}</span>
+                <textarea class="textbox textbox--area" rows="2" maxlength="10000"
+                    bind:value=question.description></textarea>
+                <span class="field__hint">{t.markdown_supported}</span>
+            </label>
+            <div class="builder__row">
+                <label class="field builder__grow">
+                    <span class="field__label">{t.question_kind}</span>
+                    <select class="textbox textbox--select"
+                        on:change=move |ev| kind.set(Kind::parse(&event_target_value(&ev)))>
+                        {kinds}
+                    </select>
+                </label>
+                <label class="switch builder__required">
+                    <input class="switch__input" type="checkbox" role="switch" bind:checked=question.required/>
+                    <span class="switch__track" aria-hidden="true"></span>
+                    {t.required}
+                </label>
+            </div>
+            {move || match kind.get() {
+                Kind::Choice => Some(view! { <ChoiceFields question/> }.into_any()),
+                Kind::Number => Some(view! { <NumberFields question/> }.into_any()),
+                _ => None,
+            }}
+        </fieldset>
+    }
+}
+
+#[component]
+fn ChoiceFields(question: QuestionState) -> impl IntoView {
+    let t = texts();
+    view! {
+        <label class="field">
+            <span class="field__label">{t.options_one_per_line}</span>
+            <textarea class="textbox textbox--area" rows="4" bind:value=question.options></textarea>
+        </label>
+        <div class="builder__row">
+            <label class="field builder__small">
+                <span class="field__label">{t.fewest_picks}</span>
+                <input class="textbox" type="number" min="1" max="63" inputmode="numeric"
+                    bind:value=question.fewest/>
+            </label>
+            <label class="field builder__small">
+                <span class="field__label">{t.most_picks}</span>
+                <input class="textbox" type="number" min="1" max="63" inputmode="numeric"
+                    bind:value=question.most/>
+            </label>
+        </div>
+    }
+}
+
+#[component]
+fn NumberFields(question: QuestionState) -> impl IntoView {
+    let t = texts();
+    view! {
+        <div class="builder__row">
+            <label class="field builder__small">
+                <span class="field__label">{t.decimal_places}</span>
+                <input class="textbox" type="number" min="0" max="6" inputmode="numeric"
+                    bind:value=question.decimals/>
+            </label>
+            <label class="field builder__small">
+                <span class="field__label">{t.minimum}</span>
+                <input class="textbox" type="text" inputmode="decimal" bind:value=question.min/>
+            </label>
+            <label class="field builder__small">
+                <span class="field__label">{t.maximum}</span>
+                <input class="textbox" type="text" inputmode="decimal" bind:value=question.max/>
+            </label>
+        </div>
+        <span class="field__hint">{t.no_limit_hint}</span>
+    }
+}
+
+/// Move up, move down and remove buttons for one item of a list.
+#[component]
+fn Tools(
+    up: Callback<()>,
+    down: Callback<()>,
+    remove: Callback<()>,
+    #[prop(into)] first: Signal<bool>,
+    #[prop(into)] last: Signal<bool>,
+    /// The list's only item: can't be removed.
+    #[prop(into)]
+    only: Signal<bool>,
+    remove_label: &'static str,
+) -> impl IntoView {
+    let t = texts();
+    let icon = |path: &'static str| {
+        view! {
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d=path></path>
+            </svg>
+        }
+    };
+    view! {
+        <div class="builder__tools">
+            <button type="button" class="icon-button" aria-label=t.move_up title=t.move_up
+                disabled=first on:click=move |_| up.run(())>{icon("M9 14V4M4.5 8.5 9 4l4.5 4.5")}</button>
+            <button type="button" class="icon-button" aria-label=t.move_down title=t.move_down
+                disabled=last on:click=move |_| down.run(())>{icon("M9 4v10M4.5 9.5 9 14l4.5-4.5")}</button>
+            <button type="button" class="icon-button icon-button--danger" aria-label=remove_label
+                title=remove_label disabled=only on:click=move |_| remove.run(())>
+                {icon("M4.5 4.5l9 9M13.5 4.5l-9 9")}
+            </button>
+        </div>
+    }
+}
+
+/// Delete with a confirm step.
+#[component]
+fn DangerZone(key: String) -> impl IntoView {
+    let t = texts();
+    let delete = ServerAction::<DeleteSurvey>::new();
+    let confirming = RwSignal::new(false);
+    let key = StoredValue::new(key);
+    view! {
+        <section class="builder__danger card">
+            <h2 class="builder__heading">{t.delete_survey}</h2>
+            <p class="builder__text">{t.delete_survey_warning}</p>
+            <Show
+                when=move || confirming.get()
+                fallback=move || view! {
+                    <button type="button" class="button button--outline"
+                        on:click=move |_| confirming.set(true)>{t.delete_survey}</button>
+                }
+            >
+                <ActionForm action=delete attr:class="form">
+                    <input type="hidden" name="key" value=key.get_value()/>
+                    <FormStatus result=delete.value()/>
+                    <div class="builder__row">
+                        <button type="submit" class="button button--danger"
+                            disabled=move || delete.pending().get()>{t.delete_for_good}</button>
+                        <button type="button" class="button button--outline"
+                            on:click=move |_| confirming.set(false)>{t.cancel}</button>
+                    </div>
+                </ActionForm>
+            </Show>
+        </section>
+    }
+}
+
+/// Swap two items if both exist.
+fn swap<T>(v: &mut [T], a: usize, b: usize) {
+    if a < v.len() && b < v.len() {
+        v.swap(a, b);
+    }
+}
+
+/// Keys for `For`: unique within the page.
+fn next_id() -> usize {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+#[derive(Clone, Copy)]
+struct SectionState {
+    id: usize,
+    description: RwSignal<String>,
+    questions: RwSignal<Vec<QuestionState>>,
+}
+
+impl SectionState {
+    fn new(d: &SectionDraft) -> Self {
+        Self {
+            id: next_id(),
+            description: RwSignal::new(d.description.clone()),
+            questions: RwSignal::new(d.questions.iter().map(QuestionState::new).collect()),
+        }
+    }
+
+    fn draft(&self) -> SectionDraft {
+        SectionDraft {
+            description: self.description.get_untracked(),
+            questions: self
+                .questions
+                .get_untracked()
+                .iter()
+                .map(QuestionState::draft)
+                .collect(),
+        }
+    }
+}
+
+/// One question. Settings of every kind are kept, so switching kinds
+/// back and forth loses nothing; only the picked kind's are sent.
+/// Numbers stay text while typed.
+#[derive(Clone, Copy)]
+struct QuestionState {
+    id: usize,
+    kind: RwSignal<Kind>,
+    required: RwSignal<bool>,
+    text: RwSignal<String>,
+    description: RwSignal<String>,
+    /// Choice: one option per line, fewest and most picks.
+    options: RwSignal<String>,
+    fewest: RwSignal<String>,
+    most: RwSignal<String>,
+    /// Number: fraction digits, bounds.
+    decimals: RwSignal<String>,
+    min: RwSignal<String>,
+    max: RwSignal<String>,
+}
+
+impl QuestionState {
+    fn new(d: &QuestionDraft) -> Self {
+        let (mut options, mut fewest, mut most) = (String::new(), 1, 1);
+        let (mut decimals, mut min, mut max) = (0, String::new(), String::new());
+        let kind = match &d.kind {
+            KindDraft::Text => Kind::Text,
+            KindDraft::RichText => Kind::RichText,
+            KindDraft::Bool => Kind::Bool,
+            KindDraft::File => Kind::File,
+            KindDraft::Choice {
+                options: o,
+                min: a,
+                max: b,
+            } => {
+                (options, fewest, most) = (o.join("\n"), *a, *b);
+                Kind::Choice
+            }
+            KindDraft::Number {
+                decimals: d,
+                min: a,
+                max: b,
+            } => {
+                (decimals, min, max) = (*d, a.clone(), b.clone());
+                Kind::Number
+            }
+        };
+        Self {
+            id: next_id(),
+            kind: RwSignal::new(kind),
+            required: RwSignal::new(d.required),
+            text: RwSignal::new(d.text.clone()),
+            description: RwSignal::new(d.description.clone()),
+            options: RwSignal::new(options),
+            fewest: RwSignal::new(fewest.to_string()),
+            most: RwSignal::new(most.to_string()),
+            decimals: RwSignal::new(decimals.to_string()),
+            min: RwSignal::new(min),
+            max: RwSignal::new(max),
+        }
+    }
+
+    fn draft(&self) -> QuestionDraft {
+        // empty = 0; junk or too large = past every limit, so the server says why
+        let small = |s: RwSignal<String>| {
+            let s = s.get_untracked();
+            match s.trim() {
+                "" => 0,
+                s => s.parse().unwrap_or(u8::MAX),
+            }
+        };
+        let kind = match self.kind.get_untracked() {
+            Kind::Text => KindDraft::Text,
+            Kind::RichText => KindDraft::RichText,
+            Kind::Bool => KindDraft::Bool,
+            Kind::File => KindDraft::File,
+            Kind::Choice => KindDraft::Choice {
+                options: self
+                    .options
+                    .get_untracked()
+                    .lines()
+                    .map(str::trim)
+                    .filter(|o| !o.is_empty())
+                    .map(str::to_owned)
+                    .collect(),
+                min: small(self.fewest),
+                max: small(self.most),
+            },
+            Kind::Number => KindDraft::Number {
+                decimals: small(self.decimals),
+                min: self.min.get_untracked(),
+                max: self.max.get_untracked(),
+            },
+        };
+        QuestionDraft {
+            kind,
+            required: self.required.get_untracked(),
+            text: self.text.get_untracked(),
+            description: self.description.get_untracked(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Text,
+    RichText,
+    Number,
+    Choice,
+    Bool,
+    File,
+}
+
+impl Kind {
+    const ALL: [Self; 6] = [
+        Self::Text,
+        Self::RichText,
+        Self::Choice,
+        Self::Number,
+        Self::Bool,
+        Self::File,
+    ];
+
+    /// `<option>` value.
+    fn code(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::RichText => "rich-text",
+            Self::Number => "number",
+            Self::Choice => "choice",
+            Self::Bool => "switch",
+            Self::File => "file",
+        }
+    }
+
+    fn parse(code: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|k| k.code() == code)
+            .unwrap_or(Self::Text)
+    }
+
+    fn label(self, t: &Texts) -> &'static str {
+        match self {
+            Self::Text => t.kind_text,
+            Self::RichText => t.kind_rich_text,
+            Self::Number => t.kind_number,
+            Self::Choice => t.kind_choice,
+            Self::Bool => t.kind_bool,
+            Self::File => t.kind_file,
+        }
+    }
+}

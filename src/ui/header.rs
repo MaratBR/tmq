@@ -19,6 +19,10 @@ pub fn Header() -> impl IntoView {
                             Ok(Some(user)) => {
                                 let initial = user.username.chars().next().unwrap_or('?').to_uppercase().to_string();
                                 view! {
+                                    <a href="/surveys" class="header__link">
+                                        {icon(SURVEYS)}
+                                        <span class="header__label header__label--wide">{t.my_surveys}</span>
+                                    </a>
                                     {user.admin.then(|| view! {
                                         <a href="/admin" class="header__link">
                                             {icon(ADMIN)}
@@ -27,7 +31,7 @@ pub fn Header() -> impl IntoView {
                                     })}
                                     <a href="/account" class="header__account">
                                         <span class="header__avatar" aria-hidden="true">{initial}</span>
-                                        <span class="header__username">{user.username}</span>
+                                        <span class="header__username header__label--wide">{user.username}</span>
                                     </a>
                                     <ActionForm action=auth.sign_out attr:class="header__form">
                                         <button type="submit" class="button button--link header__link">
@@ -59,6 +63,7 @@ pub fn Header() -> impl IntoView {
 
 /// Header link glyphs, drawn on a 16px grid like the tool icons.
 const ADMIN: &str = "M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6M11.5 4.5a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0M7.5 11.5a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0";
+const SURVEYS: &str = "M2.5 3h11v10h-11zM5 6h6M5 8.5h6M5 11h3.5";
 const SIGN_OUT: &str = "M6.5 2.5h-3v11h3M10 5l3 3-3 3M13 8H6.5";
 const SIGN_IN: &str = "M9.5 2.5h3v11h-3M6 5l3 3-3 3M9 8H2.5";
 const SIGN_UP: &str = "M8.5 5.5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0M1.75 13.5c.5-2.5 2.2-3.75 4.25-3.75s3.75 1.25 4.25 3.75M12.5 5v4M10.5 7h4";

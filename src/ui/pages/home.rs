@@ -30,7 +30,7 @@ pub fn HomePage() -> impl IntoView {
                                 {t.home_signed_in_before} <strong>{user.username}</strong> {t.home_signed_in_after}
                             </p>
                             <div class="home__actions">
-                                <a href="/surveys" class="button button--primary">{t.home_my_surveys}</a>
+                                <a href="/surveys" class="button button--primary">{t.my_surveys}</a>
                             </div>
                         }.into_any(),
                         _ => view! {

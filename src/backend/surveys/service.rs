@@ -102,8 +102,37 @@ impl SurveyService {
         Ok(survey)
     }
 
+    /// Survey for its creator to edit, with its number of responses.
+    /// Others get `NotFound`.
+    pub async fn for_editing(
+        &self,
+        owner: UserId,
+        key: AccessKey,
+    ) -> Result<(Survey, u64), SurveyError> {
+        let survey = self.owned(owner, key).await?;
+        let responses = self.store.response_count(survey.id).await?;
+        Ok((survey, responses))
+    }
+
     pub async fn list_owned(&self, owner: UserId) -> Result<Vec<SurveySummary>, SurveyError> {
         self.store.list_by_owner(owner).await
+    }
+
+    /// Replace name, description, sections and questions. Flags and password
+    /// stay as they are: `new.flags` and `new.password` are ignored. Refused
+    /// with `HasResponses` once anyone answered. Others get `NotFound`.
+    pub async fn update(
+        &self,
+        owner: UserId,
+        key: AccessKey,
+        new: NewSurvey,
+    ) -> Result<(), SurveyError> {
+        let survey = self.owned(owner, key).await?;
+        let new = new.validate()?;
+        if new.has_file_questions() && !self.uploads_enabled() {
+            return Err(Invalid::UploadsOff.into());
+        }
+        self.store.replace(survey.id, new).await
     }
 
     pub async fn delete(&self, owner: UserId, key: AccessKey) -> Result<(), SurveyError> {
@@ -547,5 +576,138 @@ mod tests {
             .unwrap();
         assert_eq!(count(&pool, "surveys").await, 0);
         assert_eq!(count(&pool, "questions").await, 0);
+    }
+
+    #[tokio::test]
+    async fn update_replaces_content() {
+        let Setup {
+            pool, svc, owner, ..
+        } = setup().await;
+        let mut new = sample();
+        new.password = Some("secret".into());
+        new.flags = SurveyFlags::WARN_DOUBLE_SUBMIT;
+        let s = svc.create(owner, new).await.unwrap();
+
+        let mut edit = new_survey(vec![
+            question(choice(&[" yes ", "no"], 1, 1), true),
+            question(K::Bool, false),
+        ]);
+        edit.name = " Renamed ".into();
+        edit.description = "new intro".into();
+        edit.sections.push(NewSection {
+            description: "more".into(),
+            questions: vec![question(number(0, None, Some("9")), false)],
+        });
+        svc.update(owner, s.access_key, edit).await.unwrap();
+
+        let (loaded, responses) = svc.for_editing(owner, s.access_key).await.unwrap();
+        assert_eq!(responses, 0);
+        assert_eq!(loaded.id, s.id);
+        assert_eq!(loaded.name, "Renamed");
+        assert_eq!(loaded.description, "new intro");
+        // kept as they were
+        assert!(loaded.has_password());
+        assert_eq!(loaded.flags, SurveyFlags::WARN_DOUBLE_SUBMIT);
+        assert_eq!(loaded.sections.len(), 2);
+        assert_eq!(loaded.sections[1].description, "more");
+        let kinds: Vec<_> = loaded.questions().map(|q| q.kind.clone()).collect();
+        assert_eq!(
+            kinds,
+            [
+                choice(&["yes", "no"], 1, 1),
+                K::Bool,
+                number(0, None, Some("9"))
+            ]
+        );
+        assert!(loaded.questions().next().unwrap().required);
+        // old rows gone, not orphaned
+        assert_eq!(count(&pool, "sections").await, 2);
+        assert_eq!(count(&pool, "questions").await, 3);
+
+        // the new questions take answers
+        let q: Vec<_> = loaded.questions().cloned().collect();
+        svc.submit(
+            s.access_key,
+            Some("secret".into()),
+            vec![answer(&q[0], AnswerValue::Choices(0b10))],
+            ClientInfo::default(),
+        )
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn update_checks_owner_and_input() {
+        let Setup {
+            pool,
+            svc,
+            owner,
+            other,
+            ..
+        } = setup().await;
+        let s = svc.create(owner, sample()).await.unwrap();
+        let edit = || new_survey(vec![question(K::Text, false)]);
+
+        assert!(matches!(
+            svc.update(other, s.access_key, edit()).await,
+            Err(SurveyError::NotFound)
+        ));
+        assert!(matches!(
+            svc.for_editing(other, s.access_key).await,
+            Err(SurveyError::NotFound)
+        ));
+        let mut bad = edit();
+        bad.name = "  ".into();
+        assert!(matches!(
+            svc.update(owner, s.access_key, bad).await,
+            Err(SurveyError::Invalid(Invalid::NameLength { .. }))
+        ));
+        let off = SurveyService::new(pool, None);
+        assert!(matches!(
+            off.update(owner, s.access_key, sample()).await,
+            Err(SurveyError::Invalid(Invalid::UploadsOff))
+        ));
+        // nothing changed
+        let loaded = svc.get(s.access_key).await.unwrap();
+        assert_eq!(loaded.name, "Poll");
+        assert_eq!(loaded.questions().count(), 7);
+    }
+
+    #[tokio::test]
+    async fn update_refused_once_answered() {
+        let Setup {
+            pool,
+            svc,
+            owner,
+            dir,
+            ..
+        } = setup().await;
+        let s = svc.create(owner, sample()).await.unwrap();
+        let q: Vec<_> = s.questions().cloned().collect();
+        svc.submit(
+            s.access_key,
+            None,
+            vec![hi(&q[0]), answer(&q[6], upload("a.txt", 3))],
+            ClientInfo::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(svc.for_editing(owner, s.access_key).await.unwrap().1, 1);
+
+        let mut edit = new_survey(vec![question(K::Text, false)]);
+        edit.name = "Changed".into();
+        assert!(matches!(
+            svc.update(owner, s.access_key, edit).await,
+            Err(SurveyError::HasResponses)
+        ));
+
+        // survey, answers and the file are untouched
+        let loaded = svc.get(s.access_key).await.unwrap();
+        assert_eq!(loaded.name, "Poll");
+        assert_eq!(loaded.questions().count(), 7);
+        let responses = svc.responses(owner, s.access_key).await.unwrap();
+        assert_eq!(responses[0].answers.len(), 3);
+        assert_eq!(count(&pool, "files").await, 1);
+        assert_eq!(stored_blobs(&dir), 1);
     }
 }
