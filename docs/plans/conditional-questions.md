@@ -10,7 +10,8 @@ Only discrete questions can be depended on: choice, switch, number.
   the source's **survey-wide index** (0-based, display order). That index is the same in
   the draft, before insert and after insert, and it is the numbering error messages
   already use.
-  (Re-check this if survey revisions change how questions are stored.)
+  With revisions, each save puts questions into a new revision; the index still holds
+  within one revision, which is all a condition needs.
 - Switches are "always answered" today (`check_answer` turns `None` into `Bool(false)`).
   Hidden switches need explicit handling.
 - The answer page already recomputes state on every `input`/`change` (`on_edit`), and
@@ -174,7 +175,8 @@ So visibility is computed in the browser:
 ## Open questions for the owner
 
 1. When a choice source's options are reordered or renamed, the bitmask keeps pointing at
-   positions. Is that acceptable? Surveys lock once answered.
+   positions. Is that acceptable? Each edit is a new revision, so stored responses keep
+   the meaning they were checked against.
 2. Should a "Only if question N is …" hint show on conditional questions before hydration?
 3. In slides mode, should "Step n of m" count only visible questions?
 4. Should a question be able to depend on an earlier question in the same section?
