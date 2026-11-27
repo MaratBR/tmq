@@ -83,7 +83,8 @@ pub async fn get_survey(key: String) -> Result<SurveyView, ApiError> {
     })
 }
 
-/// Fields: `key`, then one per answer named by `QuestionView::field`.
+/// Fields: `key`, optional `focus` (`1` keeps focus mode), then one per answer named by
+/// `QuestionView::field`.
 /// On success redirects to the thank-you page.
 #[server(input = MultipartFormData)]
 pub async fn submit_survey(data: MultipartData) -> Result<(), ApiError> {
@@ -92,6 +93,10 @@ pub async fn submit_survey(data: MultipartData) -> Result<(), ApiError> {
 
     let state = session::state()?;
     let fields = convert::read_fields(data).await?;
+    // focus mode (`?focus=1`, e.g. in an iframe) carries on to the thank-you page
+    let focus = fields
+        .iter()
+        .any(|f| f.name == "focus" && f.data[..] == *b"1");
     let key = fields
         .iter()
         .find(|f| f.name == "key")
@@ -117,7 +122,8 @@ pub async fn submit_survey(data: MultipartData) -> Result<(), ApiError> {
         // the response is stored; a lost cookie only loses the warning (logged)
         _ = answered::remember(&state, key);
     }
-    leptos_axum::redirect(&format!("/s/{key}/done"));
+    let query = if focus { "?focus=1" } else { "" };
+    leptos_axum::redirect(&format!("/s/{key}/done{query}"));
     Ok(())
 }
 
@@ -250,7 +256,7 @@ mod convert {
             .collect();
         let mut out: Vec<Answer> = Vec::new();
         for field in fields {
-            if field.name == "key" {
+            if field.name == "key" || field.name == "focus" {
                 continue;
             }
             let Some(&(n, q)) = questions.get(&field.name) else {

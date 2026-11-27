@@ -44,6 +44,9 @@ pub static TEXTS: Texts = Texts {
     no_passwords: "Never submit passwords through this form.",
     question_missing: "This question needs an answer.",
     answer_missing: "Answer the highlighted questions to submit.",
+    back: "Back",
+    next: "Next",
+    step_of: |n, of| format!("{n} of {of}"),
     thank_you: "Thank you.",
     answers_sent: "Your answers were sent.",
 

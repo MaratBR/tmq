@@ -15,6 +15,7 @@ use header::Header;
 use leptos::prelude::*;
 use leptos_meta::{Html, MetaTags, Stylesheet, Title, provide_meta_context};
 use leptos_router::components::{Route, Router, Routes};
+use leptos_router::hooks::use_query_map;
 use leptos_router::path;
 use pages::{AccountPage, HomePage, SignInPage, SignUpPage, SurveyDonePage, SurveyPage};
 
@@ -54,8 +55,7 @@ pub fn App() -> impl IntoView {
         <Stylesheet id="leptos" href="/pkg/tmq.css"/>
         <Title text="tmq"/>
         <Router>
-            <Header/>
-            <main class="page">
+            <Layout>
                 <Routes fallback=move || view! { <p class="page__empty">{t.page_not_found}</p> }>
                     <Route path=path!("") view=HomePage/>
                     <Route path=path!("sign-in") view=SignInPage/>
@@ -64,7 +64,23 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("s/:key") view=SurveyPage/>
                     <Route path=path!("s/:key/done") view=SurveyDonePage/>
                 </Routes>
-            </main>
+            </Layout>
         </Router>
     }
+}
+
+/// Header and page frame. Focus mode drops the header and most of the margins.
+#[component]
+fn Layout(children: Children) -> impl IntoView {
+    let focus = focus_mode();
+    view! {
+        {(!focus).then(|| view! { <Header/> })}
+        <main class="page" class:page--focus=focus>{children()}</main>
+    }
+}
+
+/// `?focus=1`: just the page content, e.g. a survey embedded in an iframe.
+/// Read once per page load.
+pub fn focus_mode() -> bool {
+    use_query_map().with_untracked(|q| q.get_str("focus") == Some("1"))
 }
