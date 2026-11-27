@@ -2,7 +2,10 @@
 #[tokio::main]
 async fn main() {
     use axum::Router;
-    use axum::extract::DefaultBodyLimit;
+    use axum::extract::{DefaultBodyLimit, Request};
+    use axum::http::{HeaderValue, header};
+    use axum::middleware::{self, Next};
+    use axum::routing::get;
     use leptos::config::Env;
     use leptos::prelude::*;
     use leptos_axum::{LeptosRoutes, generate_route_list};
@@ -13,7 +16,7 @@ async fn main() {
         config::Config,
         db,
         files::FileStore,
-        site::SiteService,
+        site::{SiteService, robots},
         surveys::{SurveyService, limits},
     };
     use tmq::ui::{App, shell};
@@ -67,7 +70,21 @@ async fn main() {
 
     bootstrap::run(&state).await;
 
+    let site = state.site.clone();
+    let robots_site = state.site.clone();
     let app = Router::new()
+        .route(
+            "/robots.txt",
+            get(move || {
+                let hide = robots_site.get().hide_from_search;
+                async move {
+                    (
+                        [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+                        robots::robots_txt(hide),
+                    )
+                }
+            }),
+        )
         .leptos_routes_with_context(
             &leptos_options,
             generate_route_list(App),
@@ -78,6 +95,18 @@ async fn main() {
             },
         )
         .fallback(leptos_axum::file_and_error_handler(shell))
+        // X-Robots-Tag: internal pages, or every page when the site hides from search
+        .layer(middleware::from_fn(move |req: Request, next: Next| {
+            let tag = robots::robots_tag(req.uri().path(), site.get().hide_from_search);
+            async move {
+                let mut res = next.run(req).await;
+                if let Some(tag) = tag {
+                    res.headers_mut()
+                        .insert("x-robots-tag", HeaderValue::from_static(tag));
+                }
+                res
+            }
+        }))
         // survey answers carry files; the rest is form fields
         .layer(DefaultBodyLimit::max(limits::UPLOAD_SIZE + (1 << 20)))
         // brotli or gzip per Accept-Encoding; skips responses already encoded,

@@ -1,6 +1,7 @@
 //! Site context: site-wide settings changed by admins, and site counts.
 
 mod error;
+pub mod robots;
 mod service;
 mod settings;
 mod store;
