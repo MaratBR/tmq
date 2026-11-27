@@ -122,6 +122,8 @@ pub struct Texts {
     pub required_note: &'static str,
     pub submit: &'static str,
     pub no_passwords: &'static str,
+    pub question_missing: &'static str,
+    pub answer_missing: &'static str,
     pub thank_you: &'static str,
     pub answers_sent: &'static str,
 

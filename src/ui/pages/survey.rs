@@ -3,11 +3,12 @@ use crate::ui::draft;
 use crate::ui::form::FormStatus;
 use crate::ui::lang_picker::texts;
 use crate::ui::markdown;
-use crate::ui::question::Question;
+use crate::ui::question::{Missing, Question, lacks_answer};
 use leptos::html;
 use leptos::prelude::*;
 use leptos::server_fn::ServerFn;
-use leptos::web_sys::FormData;
+use leptos::wasm_bindgen::JsCast;
+use leptos::web_sys::{FormData, HtmlElement, HtmlFormElement};
 use leptos_meta::Title;
 use leptos_router::hooks::use_params_map;
 
@@ -50,17 +51,60 @@ fn SurveyForm(survey: SurveyView) -> impl IntoView {
     let form = NodeRef::<html::Form>::new();
     Effect::new(move || {
         if let Some(form) = form.get() {
+            // the page checks answers itself (`find_missing`) instead of the browser's popups
+            form.set_no_validate(true);
             key.with_value(|k| draft::restore(k, &form));
         }
     });
+
+    // Questions left unanswered at the last submit, highlighted and rechecked on each
+    // edit; the submit button stays off until they are answered.
+    let missing = RwSignal::new(Vec::<String>::new());
+    provide_context(Missing(missing));
+    let questions = StoredValue::new(
+        survey
+            .sections
+            .iter()
+            .flat_map(|s| s.questions.iter().cloned())
+            .collect::<Vec<_>>(),
+    );
+    let find_missing = move |form: &HtmlFormElement| {
+        let Ok(data) = FormData::new_with_form(form) else {
+            return Vec::new();
+        };
+        questions.with_value(|qs| {
+            qs.iter()
+                .filter(|q| lacks_answer(q, &data))
+                .map(|q| q.field())
+                .collect()
+        })
+    };
+
     let on_edit = move |ev: leptos::ev::Event| {
         if let Some(form) = form.get_untracked() {
             key.with_value(|k| draft::save(k, &form, &ev));
+            if !missing.with_untracked(Vec::is_empty) {
+                missing.set(find_missing(&form));
+            }
         }
     };
     let on_submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
-        let Some(data) = form.get().and_then(|f| FormData::new_with_form(&f).ok()) else {
+        let Some(form) = form.get() else { return };
+        let lacking = find_missing(&form);
+        if let Some(first) = lacking.first() {
+            if let Some(el) = form
+                .query_selector(&format!("[name=\"{first}\"]"))
+                .ok()
+                .flatten()
+                .and_then(|el| el.dyn_into::<HtmlElement>().ok())
+            {
+                _ = el.focus();
+            }
+            missing.set(lacking);
+            return;
+        }
+        let Ok(data) = FormData::new_with_form(&form) else {
             return;
         };
         action.dispatch_local(data);
@@ -107,8 +151,13 @@ fn SurveyForm(survey: SurveyView) -> impl IntoView {
             {sections}
             <footer class="survey__footer">
                 <FormStatus result=action.value()/>
+                <p class="form__error" role="alert" hidden=move || missing.with(Vec::is_empty)>
+                    {t.answer_missing}
+                </p>
                 <button type="submit" class="button button--primary"
-                    disabled=move || action.pending().get()>{t.submit}</button>
+                    disabled=move || action.pending().get() || !missing.with(Vec::is_empty)>
+                    {t.submit}
+                </button>
                 <p class="survey__note">{t.no_passwords}</p>
             </footer>
         </form>

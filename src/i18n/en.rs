@@ -42,6 +42,8 @@ pub static TEXTS: Texts = Texts {
     required_note: "All questions are required unless marked optional.",
     submit: "Submit",
     no_passwords: "Never submit passwords through this form.",
+    question_missing: "This question needs an answer.",
+    answer_missing: "Answer the highlighted questions to submit.",
     thank_you: "Thank you.",
     answers_sent: "Your answers were sent.",
 
