@@ -22,9 +22,26 @@ make reset-db     # after editing a migration (next start re-creates admin and s
 make dist
 ```
 
-Builds the release binary and puts it in `dist/` with its `site/` assets and `run.sh`.
+Builds the release binary and puts it in `dist/` with its `site/` assets, `run.sh`, `https.sh` and `Caddyfile`.
 Copy the folder to the server and start `run.sh`. It sets `LEPTOS_ENV=PROD`, `LEPTOS_SITE_ROOT=site`
 and `LEPTOS_SITE_ADDR=127.0.0.1:4040` unless they are already set. Migrations run on start.
+
+Responses are compressed with brotli or gzip, whichever the client accepts. Release builds
+also store static files precompressed (`.br`, `.gz`) and serve those.
+
+### HTTPS, HTTP/2, HTTP/3
+
+`run.sh` serves plain HTTP/1.1. For TLS, HTTP/2 and HTTP/3, put [Caddy](https://caddyserver.com)
+in front (`dnf install caddy`, or the release binary):
+
+```sh
+make dist https   # or dist/https.sh: tmq on 127.0.0.1:4040 + Caddy on https://localhost:8443
+```
+
+`dist/Caddyfile` uses a certificate from Caddy's own local CA. Browsers warn until you trust
+it with `caddy trust`, and they switch to HTTP/3 only with a trusted certificate. For a public
+server, replace `localhost` with your domain and drop the global options block: Caddy then gets
+a real certificate and listens on 443 (TCP and UDP).
 
 ## Config (env)
 
@@ -104,6 +121,8 @@ src/
 style/main.css         theme tokens (Blocky) + BEM styles
 public/fonts/          vendored webfonts (Inter, OFL), copied into the site root
 deploy/run.sh          starts a dist folder with production defaults
+deploy/https.sh        runs a dist folder behind Caddy (HTTPS, HTTP/2, HTTP/3)
+deploy/Caddyfile       Caddy config: local self-signed CA, port 8443
 Makefile               dev, check, dist and other tasks
 migrations/            sql schema
 ```

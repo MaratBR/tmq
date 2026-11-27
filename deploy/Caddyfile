@@ -1,0 +1,18 @@
+# HTTPS front for tmq: TLS with a local self-signed CA, HTTP/1.1, 2 and 3 (UDP).
+# tmq compresses its own responses (brotli, gzip), Caddy passes them through.
+{
+	admin off
+	# unprivileged port, and no http->https redirect listener on :80
+	https_port 8443
+	auto_https disable_redirects
+	# Caddy's own CA, kept in its data dir; `caddy trust` adds it to the system store
+	local_certs
+	skip_install_trust
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+localhost {
+	reverse_proxy 127.0.0.1:4040
+}

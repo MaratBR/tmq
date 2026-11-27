@@ -16,6 +16,7 @@ async fn main() {
         surveys::{SurveyService, limits},
     };
     use tmq::ui::{App, shell};
+    use tower_http::compression::CompressionLayer;
     use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
     use tracing::{Level, info};
     use tracing_subscriber::EnvFilter;
@@ -66,6 +67,9 @@ async fn main() {
         .fallback(leptos_axum::file_and_error_handler(shell))
         // survey answers carry files; the rest is form fields
         .layer(DefaultBodyLimit::max(limits::UPLOAD_SIZE + (1 << 20)))
+        // brotli or gzip per Accept-Encoding; skips responses already encoded,
+        // like the precompressed static files of a release build
+        .layer(CompressionLayer::new())
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
