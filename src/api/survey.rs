@@ -15,8 +15,8 @@ pub struct SurveyView {
     pub name: String,
     pub description: String,
     pub sections: Vec<SectionView>,
-    /// This browser already sent answers and the survey warns about sending again.
-    pub answered_before: bool,
+    /// Warn a browser that already sent answers (remembered by the ui) before it sends again.
+    pub warn_double_submit: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -71,16 +71,9 @@ pub enum KindView {
 
 #[server]
 pub async fn get_survey(key: String) -> Result<SurveyView, ApiError> {
-    use crate::backend::surveys::SurveyFlags;
-
     let state = session::state()?;
     let survey = state.surveys.open(convert::key(&key)?, None).await?;
-    let answered_before = survey.flags.contains(SurveyFlags::WARN_DOUBLE_SUBMIT)
-        && answered::keys()?.contains(&survey.access_key);
-    Ok(SurveyView {
-        answered_before,
-        ..survey.into()
-    })
+    Ok(survey.into())
 }
 
 /// Fields: `key`, optional `focus` (`1` keeps focus mode), then one per answer named by
@@ -88,7 +81,7 @@ pub async fn get_survey(key: String) -> Result<SurveyView, ApiError> {
 /// On success redirects to the thank-you page.
 #[server(input = MultipartFormData)]
 pub async fn submit_survey(data: MultipartData) -> Result<(), ApiError> {
-    use crate::backend::surveys::{ClientInfo, SurveyFlags};
+    use crate::backend::surveys::ClientInfo;
     use axum::http::{header, request::Parts};
 
     let state = session::state()?;
@@ -118,84 +111,9 @@ pub async fn submit_survey(data: MultipartData) -> Result<(), ApiError> {
         user_agent,
     };
     state.surveys.submit(key, None, answers, client).await?;
-    if survey.flags.contains(SurveyFlags::WARN_DOUBLE_SUBMIT) {
-        // the response is stored; a lost cookie only loses the warning (logged)
-        _ = answered::remember(&state, key);
-    }
     let query = if focus { "?focus=1" } else { "" };
     leptos_axum::redirect(&format!("/s/{key}/done{query}"));
     Ok(())
-}
-
-/// Surveys this browser sent answers to, kept only for surveys that warn on double submit.
-/// One HttpOnly cookie, read by the server: base62 keys joined by `.`, newest last.
-#[cfg(feature = "ssr")]
-mod answered {
-    use super::*;
-    use crate::api::appearance::COOKIE_MAX_AGE_SECS;
-    use crate::backend::AppState;
-    use crate::backend::surveys::AccessKey;
-
-    const COOKIE: &str = "tmq_answered";
-    /// Oldest keys drop off past this; keeps the cookie under 600 bytes.
-    const MAX_KEYS: usize = 50;
-
-    pub fn keys() -> Result<Vec<AccessKey>, ApiError> {
-        Ok(session::cookie(COOKIE)?
-            .map(|v| parse(&v))
-            .unwrap_or_default())
-    }
-
-    pub fn remember(state: &AppState, key: AccessKey) -> Result<(), ApiError> {
-        let value = add(keys()?, key);
-        session::write_cookie(state, COOKIE, value, i64::from(COOKIE_MAX_AGE_SECS))
-    }
-
-    fn parse(value: &str) -> Vec<AccessKey> {
-        value.split('.').filter_map(AccessKey::parse).collect()
-    }
-
-    fn add(mut keys: Vec<AccessKey>, key: AccessKey) -> String {
-        keys.retain(|k| *k != key);
-        keys.push(key);
-        let skip = keys.len().saturating_sub(MAX_KEYS);
-        keys[skip..]
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join(".")
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        fn key(s: &str) -> AccessKey {
-            AccessKey::parse(s).unwrap()
-        }
-
-        #[test]
-        fn parse_skips_junk() {
-            assert_eq!(parse("0.ab..!x.Zz"), vec![key("0"), key("ab"), key("Zz")]);
-            assert!(parse("").is_empty());
-        }
-
-        #[test]
-        fn add_moves_repeat_to_end() {
-            assert_eq!(add(parse("a.b.c"), key("a")), "b.c.a");
-            assert_eq!(add(Vec::new(), key("a")), "a");
-        }
-
-        #[test]
-        fn add_drops_oldest_past_cap() {
-            let keys: Vec<_> = (1..=MAX_KEYS as i64).map(|n| key(&n.to_string())).collect();
-            let value = add(keys, key("z"));
-            let kept = parse(&value);
-            assert_eq!(kept.len(), MAX_KEYS);
-            assert_eq!(kept.first(), Some(&key("2")));
-            assert_eq!(kept.last(), Some(&key("z")));
-        }
-    }
 }
 
 #[cfg(feature = "ssr")]
@@ -203,7 +121,7 @@ mod convert {
     use super::*;
     use crate::backend::surveys::{
         AccessKey, Answer, AnswerProblem, AnswerValue, Decimal, Invalid, Question, QuestionKind,
-        Survey, SurveyError, Upload, limits,
+        Survey, SurveyError, SurveyFlags, Upload, limits,
     };
     use std::collections::HashMap;
 
@@ -322,7 +240,7 @@ mod convert {
                         questions: sec.questions.into_iter().map(Into::into).collect(),
                     })
                     .collect(),
-                answered_before: false,
+                warn_double_submit: s.flags.contains(SurveyFlags::WARN_DOUBLE_SUBMIT),
             }
         }
     }
