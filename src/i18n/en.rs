@@ -10,11 +10,25 @@ pub static TEXTS: Texts = Texts {
     language: "Language",
 
     home_title: "Ask people questions.",
+    home_lead: "Make a survey, share the link, read the answers.",
     home_signed_in_before: "Signed in as ",
-    home_signed_in_after: ". Surveys coming soon.",
-    home_pitch: "Make a survey, share the link, read the answers. ",
+    home_signed_in_after: ".",
     home_create_account: "Create an account",
-    home_to_start: " to start.",
+    home_my_surveys: "My surveys",
+    home_points: [
+        (
+            "Any kind of question",
+            "Text, rich text, numbers, single and multiple choice, yes or no, file uploads.",
+        ),
+        (
+            "One link",
+            "Works on phones. Show one question at a time or embed it in another page.",
+        ),
+        (
+            "Your server",
+            "Self-hosted. Answers stay in your own database.",
+        ),
+    ],
 
     username: "Username",
     password: "Password",

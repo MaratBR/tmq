@@ -86,13 +86,15 @@ pub struct Texts {
     pub light_mode: &'static str,
     pub language: &'static str,
 
-    // home: "{before}<username>{after}", "{pitch}<link>{to_start}"
+    // home: "{before}<username>{after}"
     pub home_title: &'static str,
+    pub home_lead: &'static str,
     pub home_signed_in_before: &'static str,
     pub home_signed_in_after: &'static str,
-    pub home_pitch: &'static str,
     pub home_create_account: &'static str,
-    pub home_to_start: &'static str,
+    pub home_my_surveys: &'static str,
+    /// What the site does: (title, text) each.
+    pub home_points: [(&'static str, &'static str); 3],
 
     // sign in, sign up
     pub username: &'static str,
