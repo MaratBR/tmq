@@ -125,11 +125,12 @@ src/
   api/                 server fns: ui <-> backend boundary, typed ApiError
     appearance.rs      light/dark choice (cookie)
     language.rs        request language: cookie, Accept-Language, config default
-    survey.rs          answer a survey: load, submit (multipart), answered-before cookie
+    survey.rs          answer a survey: load, submit (multipart)
   ui/                  Leptos pages and components
     question.rs        survey question controls
     lang_picker.rs     header language menu; `texts()` for the page's language
     draft.rs           unsent answers kept in the browser (localStorage, files in IndexedDB)
+    answered.rs        surveys this browser answered (localStorage), for the second-response warning
     markdown.rs        safe Markdown rendering
 style/main.css         theme tokens (Blocky) + BEM styles
 public/fonts/          vendored webfonts (Inter, OFL), copied into the site root

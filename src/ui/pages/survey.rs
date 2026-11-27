@@ -1,4 +1,5 @@
 use crate::api::survey::{SubmitSurvey, SurveyView, get_survey, submit_survey};
+use crate::ui::answered;
 use crate::ui::draft;
 use crate::ui::focus_mode;
 use crate::ui::form::FormStatus;
@@ -65,19 +66,28 @@ pub fn SurveyPage() -> impl IntoView {
 fn SurveyForm(survey: SurveyView, paging: Paging, focus: bool) -> impl IntoView {
     let t = texts();
     let key = StoredValue::new(survey.key.clone());
+    let warn = survey.warn_double_submit;
     let action = Action::new_local(move |data: &FormData| {
         let submit = submit_survey(data.clone().into());
         async move {
             let result = submit.await;
             if result.is_ok() {
-                key.with_value(|k| draft::clear(k));
+                key.with_value(|k| {
+                    draft::clear(k);
+                    if warn {
+                        answered::remember(k);
+                    }
+                });
             }
             result
         }
     });
+    // this browser sent answers before; known only in the browser, so shown after hydration
+    let answered_before = RwSignal::new(false);
     let form = NodeRef::<html::Form>::new();
     Effect::new(move || {
         if let Some(form) = form.get() {
+            answered_before.set(warn && key.with_value(|k| answered::contains(k)));
             // the page checks answers itself (`find_missing`) instead of the browser's popups
             form.set_no_validate(true);
             key.with_value(|k| draft::restore(k, &form));
@@ -244,15 +254,14 @@ fn SurveyForm(survey: SurveyView, paging: Paging, focus: bool) -> impl IntoView 
             enctype="multipart/form-data" on:submit=on_submit on:input=on_edit on:change=on_edit>
             <input type="hidden" name="key" value=survey.key/>
             {focus.then(|| view! { <input type="hidden" name="focus" value="1"/> })}
-            {survey.answered_before.then(|| view! {
-                <p class="survey__repeat" role="note" hidden=move || !shown(0)()>
-                    <svg class="survey__repeat-icon" width="20" height="20" viewBox="0 0 16 16" fill="none"
-                        stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M8 1.75 14.75 14H1.25z"></path><path d="M8 6.5v3.25M8 11.75v.5"></path>
-                    </svg>
-                    {t.answered_before}
-                </p>
-            })}
+            <p class="survey__repeat" role="note"
+                hidden=move || !answered_before.get() || !shown(0)()>
+                <svg class="survey__repeat-icon" width="20" height="20" viewBox="0 0 16 16" fill="none"
+                    stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M8 1.75 14.75 14H1.25z"></path><path d="M8 6.5v3.25M8 11.75v.5"></path>
+                </svg>
+                {t.answered_before}
+            </p>
             <header class="survey__intro card card--intro" hidden=move || !shown(0)()>
                 <h1 class="survey__title">{survey.name}</h1>
                 <div class="survey__description markdown"

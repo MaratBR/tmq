@@ -108,7 +108,8 @@ fn file_key(survey: &str, field: &str) -> JsValue {
     format!("{survey}/{field}").into()
 }
 
-fn storage() -> Option<Storage> {
+/// This browser's localStorage, if allowed.
+pub fn storage() -> Option<Storage> {
     window().local_storage().ok().flatten()
 }
 
