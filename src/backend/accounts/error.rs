@@ -15,8 +15,15 @@ pub enum AccountError {
     /// Signed-in user re-confirmed with a bad password.
     #[error("wrong password")]
     WrongPassword,
+    /// Missing account, or an admin-only use case called by a non-admin.
     #[error("account not found")]
     NotFound,
+    /// An admin tried to drop their own admin role.
+    #[error("cannot demote yourself")]
+    DemoteSelf,
+    /// The change would leave the site without an admin.
+    #[error("last admin")]
+    LastAdmin,
     #[error("internal: {0}")]
     Internal(String),
 }

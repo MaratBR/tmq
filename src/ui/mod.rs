@@ -9,14 +9,16 @@ mod markdown;
 mod mode_switch;
 mod pages;
 mod question;
+mod site;
 
 use auth::Auth;
 use header::Header;
 use leptos::prelude::*;
-use leptos_meta::{Html, MetaTags, Stylesheet, Title, provide_meta_context};
+use leptos_meta::{Html, Meta, MetaTags, Stylesheet, Title, provide_meta_context};
 use leptos_router::components::{Route, Router, Routes};
-use leptos_router::path;
-use pages::{AccountPage, HomePage, SignInPage, SignUpPage, SurveyDonePage, SurveyPage};
+use leptos_router::{SsrMode, path};
+use pages::{AccountPage, AdminPage, HomePage, SignInPage, SignUpPage, SurveyDonePage, SurveyPage};
+use site::Site;
 
 pub fn shell(options: LeptosOptions) -> impl IntoView {
     view! {
@@ -47,12 +49,16 @@ pub fn App() -> impl IntoView {
     let lang = lang_picker::page_lang();
     provide_context(lang);
     provide_context(Auth::new());
+    let site = Site::new();
+    provide_context(site);
     let t = lang.texts();
 
     view! {
         <Html {..} lang=lang.code()/>
         <Stylesheet id="leptos" href="/pkg/tmq.css"/>
-        <Title text="tmq"/>
+        <Title text=move || site.name.get()/>
+        // read back by the client, see `site.rs`
+        <Meta name="application-name" content=move || site.name.get()/>
         <Router>
             <Header/>
             <main class="page">
@@ -61,6 +67,8 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("sign-in") view=SignInPage/>
                     <Route path=path!("sign-up") view=SignUpPage/>
                     <Route path=path!("account") view=AccountPage/>
+                    // async: the not-found status for non-admins is set before headers go out
+                    <Route path=path!("admin") view=AdminPage ssr=SsrMode::Async/>
                     <Route path=path!("s/:key") view=SurveyPage/>
                     <Route path=path!("s/:key/done") view=SurveyDonePage/>
                 </Routes>

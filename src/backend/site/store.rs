@@ -1,0 +1,67 @@
+//! SQLite persistence for the site context.
+
+use super::error::SiteError;
+use super::settings::{Counts, Settings, SiteName};
+use sqlx::SqlitePool;
+
+#[derive(Clone)]
+pub(super) struct SiteStore {
+    pool: SqlitePool,
+}
+
+impl SiteStore {
+    pub fn new(pool: SqlitePool) -> Self {
+        Self { pool }
+    }
+
+    /// Create the settings row if missing; other columns take their SQL defaults.
+    pub async fn ensure_settings(&self, hide_from_search: bool) -> Result<(), SiteError> {
+        sqlx::query("INSERT OR IGNORE INTO site_settings (id, hide_from_search) VALUES (1, ?)")
+            .bind(hide_from_search)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn settings(&self) -> Result<Settings, SiteError> {
+        let (site_name, allow_sign_up, hide_from_search): (String, bool, bool) = sqlx::query_as(
+            "SELECT site_name, allow_sign_up, hide_from_search FROM site_settings WHERE id = 1",
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(Settings {
+            site_name: SiteName::from_trusted(site_name),
+            allow_sign_up,
+            hide_from_search,
+        })
+    }
+
+    pub async fn save_settings(&self, s: &Settings) -> Result<(), SiteError> {
+        sqlx::query(
+            "UPDATE site_settings SET site_name = ?, allow_sign_up = ?, hide_from_search = ?
+             WHERE id = 1",
+        )
+        .bind(s.site_name.as_str())
+        .bind(s.allow_sign_up)
+        .bind(s.hide_from_search)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Reads other contexts' tables, count only.
+    pub async fn counts(&self) -> Result<Counts, SiteError> {
+        let (users, surveys, responses): (i64, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM surveys),
+                    (SELECT COUNT(*) FROM responses)",
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        let n = |v: i64| u64::try_from(v).unwrap_or_default();
+        Ok(Counts {
+            users: n(users),
+            surveys: n(surveys),
+            responses: n(responses),
+        })
+    }
+}

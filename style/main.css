@@ -658,3 +658,74 @@ fieldset.question { min-width: 0; margin: 0; }
 }
 .upload__remove:hover { color: var(--color-on-error); background: var(--color-error); }
 .upload__remove:focus-visible { outline-offset: -4px; }
+
+/* admin */
+/* Auth: a note in place of the sign-up form */
+.auth__note { margin: 0; font-weight: 600; color: var(--color-lead); }
+
+/* Admin: site counts, settings and user roles */
+.admin { display: flex; flex-direction: column; gap: var(--space); }
+.admin__title {
+  margin: 0;
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.admin__heading {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.admin__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.admin__stat { gap: 0.25rem; }
+.admin__stat-value {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-strong);
+}
+.admin__stat-label { font-size: 0.875rem; font-weight: 600; color: var(--color-muted); }
+.admin__switch-text { display: flex; flex-direction: column; gap: 0.125rem; }
+.admin__switch-text .field__hint { font-weight: 400; }
+.admin__users { display: flex; flex-direction: column; padding: 0; margin: 0; list-style: none; }
+.admin__user {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.875rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--color-surface-line);
+}
+.admin__user:first-child { border-top: 0; padding-top: 0; }
+.admin__user:last-child { padding-bottom: 0; }
+.admin__user-name { flex: 1; min-width: 8rem; font-weight: 700; overflow-wrap: anywhere; }
+.admin__you { font-weight: 400; color: var(--color-muted); }
+.admin__role {
+  padding: 0.125rem 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--color-muted);
+  border: var(--border) solid var(--color-surface-line);
+  border-radius: var(--radius);
+}
+.admin__role--admin { color: var(--color-on-primary); background: var(--color-primary); border-color: var(--color-primary); }
+.admin__user-form { margin: 0; }
+@media (max-width: 30rem) {
+  .admin__title { font-size: 2rem; }
+  /* one row per count: labels stay whole in any language */
+  .admin__stats { grid-template-columns: 1fr; gap: 0.5rem; }
+  .admin__stat { flex-direction: row; align-items: baseline; gap: 0.75rem; padding: 0.75rem 1.25rem; }
+  .admin__stat-value { font-size: 1.5rem; }
+}

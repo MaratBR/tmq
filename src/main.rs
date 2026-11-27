@@ -13,6 +13,7 @@ async fn main() {
         config::Config,
         db,
         files::FileStore,
+        site::SiteService,
         surveys::{SurveyService, limits},
     };
     use tmq::ui::{App, shell};
@@ -42,8 +43,13 @@ async fn main() {
         }
     };
 
+    let site = SiteService::load(pool.clone(), config.hide_from_search_engines)
+        .await
+        .expect("load site settings");
+
     let state = AppState {
         accounts: AccountService::new(pool.clone()),
+        site,
         surveys: SurveyService::new(pool, files),
         // Off in dev so sign-in works over plain http from other LAN devices.
         // Set COOKIE_SECURE=false only for plain-http deploys on a trusted network.

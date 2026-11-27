@@ -3,7 +3,7 @@
 use super::error::AccountError;
 use super::session::{SESSION_TTL_SECS, SessionToken};
 use super::store::AccountStore;
-use super::user::{Password, User, UserId, Username};
+use super::user::{Password, Role, User, UserId, Username};
 use sqlx::SqlitePool;
 
 /// First account on an empty database. Its password skips the policy so
@@ -30,7 +30,7 @@ impl AccountService {
         }
     }
 
-    /// Create the default admin if there are no users yet.
+    /// Create the default admin (role admin) if there are no users yet.
     /// `None` when users exist.
     pub async fn create_default_admin(&self) -> Result<Option<UserId>, AccountError> {
         if self.store.has_users().await? {
@@ -65,6 +65,7 @@ impl AccountService {
         let user = User {
             id,
             username,
+            role: Role::User,
             password_hash: hash,
         };
         Ok((user, token))
@@ -122,9 +123,31 @@ impl AccountService {
             .await
     }
 
+    /// The last admin cannot leave: `LastAdmin`.
     pub async fn delete_account(&self, user: &User, password: String) -> Result<(), AccountError> {
         self.confirm_password(user, password).await?;
         self.store.delete_user(user.id).await
+    }
+
+    /// Every user, oldest first. Admins only, else `NotFound`.
+    pub async fn users(&self, actor: &User) -> Result<Vec<User>, AccountError> {
+        require_admin(actor)?;
+        self.store.users().await
+    }
+
+    /// Make a user admin or take it back. Admins only, else `NotFound`.
+    /// An admin cannot demote themself, and the site keeps at least one admin.
+    pub async fn set_role(
+        &self,
+        actor: &User,
+        target: UserId,
+        role: Role,
+    ) -> Result<(), AccountError> {
+        require_admin(actor)?;
+        if target == actor.id && role != Role::Admin {
+            return Err(AccountError::DemoteSelf);
+        }
+        self.store.set_role(target, role).await
     }
 
     async fn confirm_password(&self, user: &User, password: String) -> Result<(), AccountError> {
@@ -142,6 +165,14 @@ impl AccountService {
             .insert_session(&token.hash(), user, now, now + SESSION_TTL_SECS)
             .await?;
         Ok(token)
+    }
+}
+
+fn require_admin(actor: &User) -> Result<(), AccountError> {
+    if actor.is_admin() {
+        Ok(())
+    } else {
+        Err(AccountError::NotFound)
     }
 }
 
@@ -164,6 +195,7 @@ mod tests {
 
         let (admin, here) = svc.sign_in("admin", "admin".into()).await.unwrap();
         assert_eq!(admin.id, id);
+        assert_eq!(admin.role, Role::Admin);
         assert!(svc.default_admin_password_unchanged().await.unwrap());
         svc.change_password(&admin, &here, "admin".into(), PW.into())
             .await
@@ -254,5 +286,77 @@ mod tests {
 
         assert!(svc.authenticate(&token).await.unwrap().is_none());
         assert!(svc.register("alice", PW.into()).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn new_users_are_not_admins() {
+        let svc = service().await;
+        svc.create_default_admin().await.unwrap();
+        let (alice, token) = svc.register("alice", PW.into()).await.unwrap();
+        assert_eq!(alice.role, Role::User);
+        let alice = svc.authenticate(&token).await.unwrap().unwrap();
+        assert!(!alice.is_admin());
+    }
+
+    #[tokio::test]
+    async fn only_admins_manage_roles() {
+        let svc = service().await;
+        svc.create_default_admin().await.unwrap();
+        let (admin, _) = svc.sign_in("admin", "admin".into()).await.unwrap();
+        let (alice, alice_token) = svc.register("alice", PW.into()).await.unwrap();
+        let (bob, _) = svc.register("bob", PW.into()).await.unwrap();
+
+        assert!(matches!(
+            svc.users(&alice).await,
+            Err(AccountError::NotFound)
+        ));
+        assert!(matches!(
+            svc.set_role(&alice, alice.id, Role::Admin).await,
+            Err(AccountError::NotFound)
+        ));
+        let names: Vec<_> = svc
+            .users(&admin)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|u| u.username.to_string())
+            .collect();
+        assert_eq!(names, ["admin", "alice", "bob"]);
+
+        svc.set_role(&admin, alice.id, Role::Admin).await.unwrap();
+        let alice = svc.authenticate(&alice_token).await.unwrap().unwrap();
+        assert!(alice.is_admin());
+        svc.set_role(&alice, bob.id, Role::Admin).await.unwrap();
+        svc.set_role(&alice, bob.id, Role::User).await.unwrap();
+        assert!(matches!(
+            svc.set_role(&admin, UserId(999), Role::Admin).await,
+            Err(AccountError::NotFound)
+        ));
+    }
+
+    #[tokio::test]
+    async fn site_keeps_an_admin() {
+        let svc = service().await;
+        svc.create_default_admin().await.unwrap();
+        let (admin, _) = svc.sign_in("admin", "admin".into()).await.unwrap();
+        let (alice, _) = svc.register("alice", PW.into()).await.unwrap();
+
+        assert!(matches!(
+            svc.set_role(&admin, admin.id, Role::User).await,
+            Err(AccountError::DemoteSelf)
+        ));
+        assert!(matches!(
+            svc.delete_account(&admin, "admin".into()).await,
+            Err(AccountError::LastAdmin)
+        ));
+        // the store guard holds even past the service's own check
+        assert!(matches!(
+            svc.store.set_role(admin.id, Role::User).await,
+            Err(AccountError::LastAdmin)
+        ));
+
+        svc.set_role(&admin, alice.id, Role::Admin).await.unwrap();
+        svc.delete_account(&admin, "admin".into()).await.unwrap();
+        assert!(svc.sign_in("admin", "admin".into()).await.is_err());
     }
 }

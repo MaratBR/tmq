@@ -44,6 +44,23 @@ pub async fn require_user(state: &AppState) -> Result<(User, SessionToken), ApiE
     Ok((user, token))
 }
 
+/// Signed-in admin, else `NotFound` worded as a missing page, so the admin
+/// area looks absent to everyone else.
+pub async fn require_admin(state: &AppState) -> Result<User, ApiError> {
+    let (user, _) = require_user(state).await.map_err(|_| not_found())?;
+    if user.is_admin() {
+        Ok(user)
+    } else {
+        Err(not_found())
+    }
+}
+
+/// The missing-page error, with its status set.
+pub fn not_found() -> ApiError {
+    let t = super::language::texts();
+    ApiError::NotFound(t.page_not_found.into()).reply()
+}
+
 pub fn set_cookie(state: &AppState, token: &SessionToken) -> Result<(), ApiError> {
     write_cookie(
         state,

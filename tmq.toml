@@ -3,6 +3,9 @@
 # Interface language when the browser picks none we have: "en" or "ru".
 # language = "en"
 
+# Start with "Hide from search engines" on (admins change it later).
+# hide_from_search_engines = false
+
 # File uploads. Leave out to turn file questions off.
 # Dev stub: files go to a local folder.
 [files]
