@@ -220,6 +220,34 @@ pub struct Texts {
     pub a_unknown_option: &'static str,
     /// Fewest, most picks.
     pub a_picks: fn(u8, u8) -> String,
+
+    // admin
+    /// Header link to the admin page.
+    pub admin: &'static str,
+    pub admin_title: &'static str,
+    pub count_users: &'static str,
+    pub count_surveys: &'static str,
+    pub count_responses: &'static str,
+    pub site_settings: &'static str,
+    pub site_name: &'static str,
+    pub site_name_hint: &'static str,
+    pub allow_sign_up: &'static str,
+    pub allow_sign_up_hint: &'static str,
+    pub hide_from_search: &'static str,
+    pub hide_from_search_hint: &'static str,
+    pub save_settings: &'static str,
+    pub settings_saved: &'static str,
+    pub role_admin: &'static str,
+    pub role_user: &'static str,
+    /// Marks the signed-in user in the users list.
+    pub you: &'static str,
+    pub make_admin: &'static str,
+    pub remove_admin: &'static str,
+    pub sign_ups_closed: &'static str,
+    /// Maximum length.
+    pub err_site_name: fn(usize) -> String,
+    pub err_demote_self: &'static str,
+    pub err_last_admin: &'static str,
 }
 
 #[cfg(test)]

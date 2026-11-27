@@ -68,9 +68,13 @@ Paged modes need the page script; without it the first step shows and the rest s
 | `RUST_LOG` | `info,tower_http=debug` in `DEV`, `info` in `PROD` | Log filter, e.g. `debug` or `info,tower_http=debug`. Logs go to stdout, one line per event with `key=value` fields. One line per request is logged at `debug` for `tower_http`, so dev shows it and prod does not. |
 | `TMQ_CONFIG` | `tmq.toml` | Config file. Optional unless this var is set. |
 
-First start on an empty database creates user `admin` with password `admin`, and sample
+First start on an empty database creates user `admin` with password `admin` and role admin, and sample
 surveys with every question kind owned by it: `/s/0` in English, `/s/1` in Chinese, `/s/2` in Russian. The server logs a warning on each start
 until that password is changed (Account page). Change it before exposing the server.
+
+Admins get an Admin page (`/admin`): user, survey and response counts, site settings
+(site name, sign-ups on or off, hide from search engines) and the user list, where they
+make other users admins or take it back. The site always keeps at least one admin.
 
 ## Config file (`tmq.toml`)
 
@@ -80,6 +84,10 @@ All settings optional.
 # Interface language ("en" or "ru") for visitors who picked none in the header and whose
 # browser asks for none we have. Default and fallback for an unknown code: "en".
 language = "en"
+
+# Starting value of the admin setting "Hide from search engines", used once when the
+# site's settings are first created. Default: false.
+hide_from_search_engines = false
 
 # File uploads. Without it, surveys can't have file questions.
 # Stub store: one file per upload in this local dir.
@@ -110,9 +118,13 @@ src/
     bootstrap.rs       first start: default admin + sample surveys at /s/0, /s/1, /s/2
     files.rs           blob store for uploads (local dir stub)
     accounts/          context: users, passwords, sessions
-      user.rs          domain: Username, Password, User
+      user.rs          domain: Username, Password, Role, User
       session.rs       domain: SessionToken
-      service.rs       use cases (register, sign in, change pw, delete…)
+      service.rs       use cases (register, sign in, change pw, delete, roles…)
+      store.rs         sqlite persistence
+    site/              context: site settings (one row, cached in memory), site counts
+      settings.rs      domain: Settings, SiteName, Counts
+      service.rs       use cases (load, get, update, counts)
       store.rs         sqlite persistence
     surveys/           context: surveys, sections, questions, responses
       survey.rs        domain: Survey aggregate, flags, question kinds, limits
@@ -123,12 +135,15 @@ src/
       service.rs       use cases (create, open, submit, responses…)
       store.rs         sqlite persistence
   api/                 server fns: ui <-> backend boundary, typed ApiError
+    admin.rs           admin page: counts, settings, user roles (admins only)
+    site.rs            public site settings (name, sign-ups open)
     appearance.rs      light/dark choice (cookie)
     language.rs        request language: cookie, Accept-Language, config default
     survey.rs          answer a survey: load, submit (multipart)
   ui/                  Leptos pages and components
     question.rs        survey question controls
     lang_picker.rs     header language menu; `texts()` for the page's language
+    site.rs            site name for header and title, admin settings action
     draft.rs           unsent answers kept in the browser (localStorage, files in IndexedDB)
     answered.rs        surveys this browser answered (localStorage), for the second-response warning
     markdown.rs        safe Markdown rendering

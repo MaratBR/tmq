@@ -12,6 +12,10 @@ pub struct Config {
     /// Interface language code for visitors who picked none and whose browser
     /// asks for none we have. Absent or unknown = English.
     pub language: Option<String>,
+    /// Starting value of the "hide from search engines" site setting, used
+    /// once when the site's settings are first created. Admins change it after.
+    #[serde(default)]
+    pub hide_from_search_engines: bool,
     /// File uploads. Absent = file questions unavailable.
     pub files: Option<FilesConfig>,
 }
@@ -67,6 +71,12 @@ mod tests {
         let c = Config::parse("[files]\ndir = \".data/files\"").unwrap();
         assert_eq!(c.files.unwrap().dir, PathBuf::from(".data/files"));
         assert!(Config::parse("[files]\ndri = \"x\"").is_err());
+        assert!(!Config::parse("").unwrap().hide_from_search_engines);
+        assert!(
+            Config::parse("hide_from_search_engines = true")
+                .unwrap()
+                .hide_from_search_engines
+        );
     }
 
     #[test]

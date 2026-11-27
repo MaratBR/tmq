@@ -1,6 +1,6 @@
 # backend (server only)
 
-Light DDD: one bounded context per dir (`accounts/`, `surveys/`). Shared infra at this level:
+Light DDD: one bounded context per dir (`accounts/`, `site/`, `surveys/`). Shared infra at this level:
 `db.rs`, `crypto.rs`, `config.rs`, `files.rs`.
 
 ## Context shape

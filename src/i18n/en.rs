@@ -147,6 +147,31 @@ pub static TEXTS: Texts = Texts {
         (a, b) if a == b => format!("pick {a} options."),
         (a, b) => format!("pick {a}–{b} options."),
     },
+
+    // admin
+    admin: "Admin",
+    admin_title: "Site admin",
+    count_users: "Users",
+    count_surveys: "Surveys",
+    count_responses: "Responses",
+    site_settings: "Site settings",
+    site_name: "Site name",
+    site_name_hint: "Shown in the header and the browser tab.",
+    allow_sign_up: "Allow sign-ups",
+    allow_sign_up_hint: "Anyone can create an account.",
+    hide_from_search: "Hide from search engines",
+    hide_from_search_hint: "Asks search engines not to list this site.",
+    save_settings: "Save settings",
+    settings_saved: "Settings saved.",
+    role_admin: "Admin",
+    role_user: "User",
+    you: "(you)",
+    make_admin: "Make admin",
+    remove_admin: "Remove admin",
+    sign_ups_closed: "Sign-ups are closed.",
+    err_site_name: |max| format!("Site name must be 1–{max} characters on one line."),
+    err_demote_self: "You cannot remove your own admin role.",
+    err_last_admin: "The site needs at least one admin.",
 };
 
 fn number_hint(decimals: u8, min: Option<&str>, max: Option<&str>) -> String {

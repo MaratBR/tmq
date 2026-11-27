@@ -15,6 +15,11 @@ pub async fn current_user() -> Result<Option<UserView>, ApiError> {
 #[server]
 pub async fn sign_up(username: String, password: String) -> Result<(), ApiError> {
     let state = session::state()?;
+    // a site setting, not an account rule, so checked here
+    if !state.site.get().allow_sign_up {
+        let t = super::language::texts();
+        return Err(ApiError::Rejected(t.sign_ups_closed.into()).reply());
+    }
     let (_, token) = state.accounts.register(&username, password).await?;
     session::set_cookie(&state, &token)?;
     leptos_axum::redirect("/");

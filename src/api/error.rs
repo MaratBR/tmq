@@ -80,6 +80,22 @@ impl From<crate::backend::accounts::AccountError> for ApiError {
             E::UsernameTaken => rejected(t.err_username_taken),
             E::WrongCredentials => rejected(t.err_wrong_credentials),
             E::WrongPassword => rejected(t.err_wrong_password),
+            E::DemoteSelf => rejected(t.err_demote_self),
+            E::LastAdmin => rejected(t.err_last_admin),
+        }
+        .reply()
+    }
+}
+
+#[cfg(feature = "ssr")]
+impl From<crate::backend::site::SiteError> for ApiError {
+    fn from(e: crate::backend::site::SiteError) -> Self {
+        use crate::backend::site::SiteError as E;
+        let t = super::language::texts();
+        match e {
+            E::Internal(msg) => Self::internal(msg),
+            E::NotFound => Self::NotFound(t.page_not_found.into()),
+            E::InvalidName { max } => Self::Rejected((t.err_site_name)(max)),
         }
         .reply()
     }

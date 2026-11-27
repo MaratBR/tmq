@@ -1,7 +1,9 @@
+-- role: 0 user, 1 admin. Codes live in accounts/store.rs; never renumber.
 CREATE TABLE users (
     id            INTEGER PRIMARY KEY,
     username      TEXT    NOT NULL UNIQUE COLLATE NOCASE,
     password_hash TEXT    NOT NULL,
+    role          INTEGER NOT NULL DEFAULT 0,
     created_at    INTEGER NOT NULL DEFAULT (unixepoch())
 );
 

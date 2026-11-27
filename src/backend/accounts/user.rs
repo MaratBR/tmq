@@ -92,12 +92,26 @@ impl PasswordHash {
     }
 }
 
+/// What a user may do on the site. Admins change site settings and roles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    User,
+    Admin,
+}
+
 /// User aggregate root.
 #[derive(Clone)]
 pub struct User {
     pub id: UserId,
     pub username: Username,
+    pub role: Role,
     pub(super) password_hash: PasswordHash,
+}
+
+impl User {
+    pub fn is_admin(&self) -> bool {
+        self.role == Role::Admin
+    }
 }
 
 #[cfg(test)]

@@ -175,6 +175,36 @@ pub static TEXTS: Texts = Texts {
             format!("выберите от {a} до {b} {w}.")
         }
     },
+
+    // admin
+    admin: "Управление",
+    admin_title: "Управление сайтом",
+    count_users: "Пользователи",
+    count_surveys: "Опросы",
+    count_responses: "Ответы",
+    site_settings: "Настройки сайта",
+    site_name: "Название сайта",
+    site_name_hint: "Видно в шапке и во вкладке браузера.",
+    allow_sign_up: "Разрешить регистрацию",
+    allow_sign_up_hint: "Любой может создать аккаунт.",
+    hide_from_search: "Скрыть от поисковиков",
+    hide_from_search_hint: "Просит поисковые системы не показывать этот сайт.",
+    save_settings: "Сохранить настройки",
+    settings_saved: "Настройки сохранены.",
+    role_admin: "Администратор",
+    role_user: "Пользователь",
+    you: "(вы)",
+    make_admin: "Сделать администратором",
+    remove_admin: "Снять администратора",
+    sign_ups_closed: "Регистрация закрыта.",
+    err_site_name: |max| {
+        format!(
+            "Название сайта должно быть от 1 до {max} {} в одну строку.",
+            chars(max)
+        )
+    },
+    err_demote_self: "Нельзя снять права администратора с себя.",
+    err_last_admin: "На сайте должен остаться хотя бы один администратор.",
 };
 
 fn number_hint(decimals: u8, min: Option<&str>, max: Option<&str>) -> String {
