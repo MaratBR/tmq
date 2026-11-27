@@ -52,7 +52,7 @@ a real certificate and listens on 443 (TCP and UDP).
 | `LEPTOS_SITE_ROOT` | `target/site` | Static assets dir. `run.sh` uses `site`. |
 | `LEPTOS_ENV` | `DEV` | Set `PROD` in production (`run.sh` does). |
 | `COOKIE_SECURE` | `true` in `PROD`, `false` in `DEV` | Set `false` only for plain-http deploys on a trusted network. |
-| `RUST_LOG` | `info` | Log filter, e.g. `debug` or `info,tower_http=warn`. Logs go to stdout, one line per event with `key=value` fields and one per request. |
+| `RUST_LOG` | `info,tower_http=debug` in `DEV`, `info` in `PROD` | Log filter, e.g. `debug` or `info,tower_http=debug`. Logs go to stdout, one line per event with `key=value` fields. One line per request is logged at `debug` for `tower_http`, so dev shows it and prod does not. |
 | `TMQ_CONFIG` | `tmq.toml` | Config file. Optional unless this var is set. |
 
 First start on an empty database creates user `admin` with password `admin`, and sample

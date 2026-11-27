@@ -21,13 +21,20 @@ async fn main() {
     use tracing::{Level, info};
     use tracing_subscriber::EnvFilter;
 
-    // RUST_LOG overrides, e.g. RUST_LOG=debug or RUST_LOG=info,tower_http=warn
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
-
     let conf = get_configuration(None).expect("leptos config");
     let leptos_options = conf.leptos_options;
+
+    // One line per request is logged at debug: on by default in dev, off in prod.
+    // RUST_LOG overrides, e.g. RUST_LOG=debug or RUST_LOG=info,tower_http=debug
+    let default_filter = match leptos_options.env {
+        Env::DEV => "info,tower_http=debug",
+        Env::PROD => "info",
+    };
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| default_filter.into()),
+        )
+        .init();
     let addr = leptos_options.site_addr;
 
     let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite://tmq.db".into());
@@ -73,7 +80,7 @@ async fn main() {
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
-                .on_response(DefaultOnResponse::new().level(Level::INFO)),
+                .on_response(DefaultOnResponse::new().level(Level::DEBUG)),
         )
         .with_state(leptos_options);
 
