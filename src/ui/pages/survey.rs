@@ -1,4 +1,5 @@
 use crate::api::survey::{SubmitSurvey, SurveyView, get_survey, submit_survey};
+use crate::ui::draft;
 use crate::ui::form::FormStatus;
 use crate::ui::markdown;
 use crate::ui::question::Question;
@@ -29,10 +30,31 @@ pub fn SurveyPage() -> impl IntoView {
 }
 
 /// Posts multipart to the server fn: natively before hydration, from FormData after.
+/// After hydration, answers are kept as a draft in this browser until sent.
 #[component]
 fn SurveyForm(survey: SurveyView) -> impl IntoView {
-    let action = Action::new_local(|data: &FormData| submit_survey(data.clone().into()));
+    let key = StoredValue::new(survey.key.clone());
+    let action = Action::new_local(move |data: &FormData| {
+        let submit = submit_survey(data.clone().into());
+        async move {
+            let result = submit.await;
+            if result.is_ok() {
+                key.with_value(|k| draft::clear(k));
+            }
+            result
+        }
+    });
     let form = NodeRef::<html::Form>::new();
+    Effect::new(move || {
+        if let Some(form) = form.get() {
+            key.with_value(|k| draft::restore(k, &form));
+        }
+    });
+    let on_edit = move |ev: leptos::ev::Event| {
+        if let Some(form) = form.get_untracked() {
+            key.with_value(|k| draft::save(k, &form, &ev));
+        }
+    };
     let on_submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let Some(data) = form.get().and_then(|f| FormData::new_with_form(&f).ok()) else {
@@ -62,7 +84,7 @@ fn SurveyForm(survey: SurveyView) -> impl IntoView {
     view! {
         <Title text=survey.name.clone()/>
         <form node_ref=form class="survey" method="post" action=url
-            enctype="multipart/form-data" on:submit=on_submit>
+            enctype="multipart/form-data" on:submit=on_submit on:input=on_edit on:change=on_edit>
             <input type="hidden" name="key" value=survey.key/>
             <header class="survey__intro card card--intro">
                 <h1 class="survey__title">{survey.name}</h1>

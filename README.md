@@ -84,6 +84,7 @@ src/
     survey.rs          answer a survey: load, submit (multipart)
   ui/                  Leptos pages and components
     question.rs        survey question controls
+    draft.rs           unsent answers kept in the browser (localStorage, files in IndexedDB)
     markdown.rs        safe Markdown rendering
 style/main.css         theme tokens (Blocky) + BEM styles
 deploy/run.sh          starts a dist folder with production defaults

@@ -1,7 +1,9 @@
 //! One survey question as a form control. Answers go out as plain form fields
 //! named by `QuestionView::field`, so the form also submits before hydration.
+//! Values set from code fire the usual event (`draft::notify`), so the draft sees them.
 
 use crate::api::survey::{KindView, QuestionView};
+use crate::ui::draft::notify;
 use crate::ui::markdown;
 use leptos::html;
 use leptos::prelude::*;
@@ -139,6 +141,7 @@ fn Stepper(
             next = next.min(hi);
         }
         el.set_value(&format!("{next:.*}", usize::from(decimals)));
+        notify(&el, "input");
     };
 
     let (min, max) = (min.as_deref().map(plain), max.as_deref().map(plain));
@@ -225,7 +228,7 @@ fn RichText(field: String, desc_id: Option<String>) -> impl IntoView {
     let tool = move |label: &'static str, path: &'static str, edit: Edit| {
         view! {
             <button type="button" class="editor__tool" aria-label=label
-                on:click=move |_| if let Some(el) = area.get() { apply(&el, edit, text) }>
+                on:click=move |_| if let Some(el) = area.get() { apply(&el, edit) }>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor"
                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d=path></path>
@@ -274,7 +277,7 @@ enum Edit {
     List,
 }
 
-fn apply(el: &leptos::web_sys::HtmlTextAreaElement, edit: Edit, text: RwSignal<String>) {
+fn apply(el: &leptos::web_sys::HtmlTextAreaElement, edit: Edit) {
     let value = el.value();
     // the dom counts in utf-16 units
     let byte = |units: u32| {
@@ -309,29 +312,24 @@ fn apply(el: &leptos::web_sys::HtmlTextAreaElement, edit: Edit, text: RwSignal<S
                 .join("\n");
             let new = format!("{}{listed}{tail}", &value[..line_start]);
             let caret = utf16_len(&new[..line_start + listed.len()]);
-            return finish(el, new, caret..caret, text);
+            return finish(el, new, caret..caret);
         }
     };
     let new = format!("{head}{middle}{tail}");
     let base = utf16_len(head);
     let range = base + utf16_len(&middle[..select.start])..base + utf16_len(&middle[..select.end]);
-    finish(el, new, range, text);
+    finish(el, new, range);
 }
 
 fn utf16_len(s: &str) -> u32 {
     s.encode_utf16().count() as u32
 }
 
-fn finish(
-    el: &leptos::web_sys::HtmlTextAreaElement,
-    new: String,
-    select: std::ops::Range<u32>,
-    text: RwSignal<String>,
-) {
+fn finish(el: &leptos::web_sys::HtmlTextAreaElement, new: String, select: std::ops::Range<u32>) {
     el.set_value(&new);
     _ = el.set_selection_range(select.start, select.end);
     _ = el.focus();
-    text.set(new);
+    notify(el, "input");
 }
 
 /// File input under a drop zone; dropping a file on it fills the input natively.
@@ -357,8 +355,8 @@ fn FilePicker(
     let clear = move |_| {
         if let Some(el) = input.get() {
             el.set_value("");
+            notify(&el, "change");
         }
-        picked.set(None);
     };
     let badge = move || {
         picked

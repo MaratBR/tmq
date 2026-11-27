@@ -1,6 +1,7 @@
 //! Leptos ui: shell, routes, shared state.
 
 mod auth;
+mod draft;
 mod form;
 mod header;
 mod markdown;
