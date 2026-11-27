@@ -97,6 +97,13 @@ dir = ".data/files"
 
 The repo's `tmq.toml` turns uploads on for dev (`.data/` is gitignored).
 
+## Search engines
+
+`/robots.txt` and an `X-Robots-Tag` header keep internal pages (admin, account, sign-in,
+the survey editor, thank-you pages, server fns) out of search results; the home page and
+surveys may be indexed. With the admin setting "Hide from search engines" on, every page
+is `noindex, nofollow` and `robots.txt` disallows everything.
+
 ## Languages
 
 The interface comes in English and Russian; survey content is shown as its owner wrote it.
@@ -122,7 +129,7 @@ src/
       session.rs       domain: SessionToken
       service.rs       use cases (register, sign in, change pw, delete, roles…)
       store.rs         sqlite persistence
-    site/              context: site settings (one row, cached in memory), site counts
+    site/              context: site settings (one row, cached in memory), site counts, robots rules
       settings.rs      domain: Settings, SiteName, Counts
       service.rs       use cases (load, get, update, counts)
       store.rs         sqlite persistence
