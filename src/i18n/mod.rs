@@ -212,6 +212,57 @@ pub struct Texts {
     pub a_unknown_option: &'static str,
     /// Fewest, most picks.
     pub a_picks: fn(u8, u8) -> String,
+
+    // editor
+    pub my_surveys: &'static str,
+    pub new_survey: &'static str,
+    pub edit_survey: &'static str,
+    pub no_surveys: &'static str,
+    /// "<link>{surveys_sign_in}</link>{surveys_signed_out}"
+    pub surveys_sign_in: &'static str,
+    pub surveys_signed_out: &'static str,
+    pub edit: &'static str,
+    pub responses: fn(u64) -> String,
+    pub open_survey: &'static str,
+    pub survey_name: &'static str,
+    pub survey_description: &'static str,
+    /// Section number.
+    pub section_n: fn(usize) -> String,
+    pub section_intro: &'static str,
+    pub add_section: &'static str,
+    pub remove_section: &'static str,
+    /// Question number.
+    pub question_n: fn(usize) -> String,
+    pub question_text: &'static str,
+    pub question_details: &'static str,
+    pub question_kind: &'static str,
+    pub kind_text: &'static str,
+    pub kind_rich_text: &'static str,
+    pub kind_number: &'static str,
+    pub kind_choice: &'static str,
+    pub kind_bool: &'static str,
+    pub kind_file: &'static str,
+    pub required: &'static str,
+    pub options_one_per_line: &'static str,
+    pub fewest_picks: &'static str,
+    pub most_picks: &'static str,
+    pub decimal_places: &'static str,
+    pub minimum: &'static str,
+    pub maximum: &'static str,
+    pub no_limit_hint: &'static str,
+    pub add_question: &'static str,
+    pub remove_question: &'static str,
+    pub move_up: &'static str,
+    pub move_down: &'static str,
+    pub save_survey: &'static str,
+    pub survey_saved: &'static str,
+    pub delete_survey: &'static str,
+    pub delete_survey_warning: &'static str,
+    pub delete_for_good: &'static str,
+    pub cancel: &'static str,
+    pub err_survey_has_responses: &'static str,
+    /// Part of `err_question`.
+    pub q_bound_not_number: &'static str,
 }
 
 #[cfg(test)]

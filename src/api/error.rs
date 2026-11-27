@@ -94,6 +94,7 @@ impl From<crate::backend::surveys::SurveyError> for ApiError {
             E::Internal(msg) => Self::internal(msg),
             E::NotFound => Self::NotFound(t.err_survey_not_found.into()),
             E::WrongPassword => Self::Rejected(t.err_survey_password.into()),
+            E::HasResponses => Self::Rejected(t.err_survey_has_responses.into()),
             E::Invalid(problem) => Self::Rejected(words::invalid(t, &problem)),
         }
         .reply()

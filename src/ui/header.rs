@@ -15,6 +15,7 @@ pub fn Header() -> impl IntoView {
                     {move || Suspend::new(async move {
                         match auth.user.await {
                             Ok(Some(user)) => view! {
+                                <a href="/surveys" class="header__link">{t.my_surveys}</a>
                                 <a href="/account" class="header__link">{user.username}</a>
                                 <ActionForm action=auth.sign_out attr:class="header__form">
                                     <button type="submit" class="button button--link">{t.sign_out}</button>

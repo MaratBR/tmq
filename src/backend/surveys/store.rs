@@ -7,8 +7,8 @@ use super::file::{Download, FileId, FileInfo};
 use super::number::Decimal;
 use super::service::SurveySummary;
 use super::survey::{
-    ChoiceRules, NewSurvey, NumberRules, Question, QuestionId, QuestionKind, Section, SectionId,
-    Survey, SurveyFlags, SurveyId, limits,
+    ChoiceRules, NewSection, NewSurvey, NumberRules, Question, QuestionId, QuestionKind, Section,
+    SectionId, Survey, SurveyFlags, SurveyId, limits,
 };
 use crate::backend::accounts::UserId;
 use crate::backend::files::{FileKey, FileStore};
@@ -97,51 +97,7 @@ impl SurveyStore {
             }
         };
 
-        let mut sections = Vec::with_capacity(new.sections.len());
-        for (pos, s) in new.sections.into_iter().enumerate() {
-            let section_id: i64 = sqlx::query_scalar(
-                "INSERT INTO sections (survey_id, position, description) VALUES (?, ?, ?) RETURNING id",
-            )
-            .bind(id.0)
-            .bind(pos as i64)
-            .bind(&s.description)
-            .fetch_one(&mut *tx)
-            .await?;
-
-            let mut questions = Vec::with_capacity(s.questions.len());
-            for (pos, q) in s.questions.into_iter().enumerate() {
-                let c = KindColumns::from(&q.kind);
-                let question_id: i64 = sqlx::query_scalar(
-                    "INSERT INTO questions
-                       (section_id, position, kind, required, text, description, options, min, max, decimals)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-                )
-                .bind(section_id)
-                .bind(pos as i64)
-                .bind(c.code)
-                .bind(q.required)
-                .bind(&q.text)
-                .bind(&q.description)
-                .bind(c.options)
-                .bind(c.min)
-                .bind(c.max)
-                .bind(c.decimals)
-                .fetch_one(&mut *tx)
-                .await?;
-                questions.push(Question {
-                    id: QuestionId(question_id),
-                    kind: q.kind,
-                    required: q.required,
-                    text: q.text,
-                    description: q.description,
-                });
-            }
-            sections.push(Section {
-                id: SectionId(section_id),
-                description: s.description,
-                questions,
-            });
-        }
+        let sections = insert_sections(&mut tx, id, new.sections).await?;
 
         tx.commit().await?;
         Ok(Survey {
@@ -281,6 +237,46 @@ impl SurveyStore {
             files.delete_all(&keys).await;
         }
         Ok(())
+    }
+
+    /// Replace name, description and all sections and questions. Refused
+    /// with `HasResponses` if the survey has any: their answers point at
+    /// the old questions. No responses means no files, so no blobs to keep
+    /// in step.
+    pub async fn replace(&self, id: SurveyId, new: NewSurvey) -> Result<(), SurveyError> {
+        // Update first: as the first write it locks the db, so no response
+        // can arrive between the check and the replace.
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("UPDATE surveys SET name = ?, description = ? WHERE id = ?")
+            .bind(&new.name)
+            .bind(&new.description)
+            .bind(id.0)
+            .execute(&mut *tx)
+            .await?;
+        let answered: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM responses WHERE survey_id = ?)")
+                .bind(id.0)
+                .fetch_one(&mut *tx)
+                .await?;
+        if answered {
+            return Err(SurveyError::HasResponses);
+        }
+        // cascades to questions
+        sqlx::query("DELETE FROM sections WHERE survey_id = ?")
+            .bind(id.0)
+            .execute(&mut *tx)
+            .await?;
+        insert_sections(&mut tx, id, new.sections).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn response_count(&self, id: SurveyId) -> Result<u64, SurveyError> {
+        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM responses WHERE survey_id = ?")
+            .bind(id.0)
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(n as u64)
     }
 
     /// Answers must be checked by `Survey::check_answers`: numbers at
@@ -481,6 +477,60 @@ impl SurveyStore {
             data,
         }))
     }
+}
+
+/// Insert sections and their questions, in order, under `survey`.
+async fn insert_sections(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    survey: SurveyId,
+    sections: Vec<NewSection>,
+) -> Result<Vec<Section>, SurveyError> {
+    let mut out = Vec::with_capacity(sections.len());
+    for (pos, s) in sections.into_iter().enumerate() {
+        let section_id: i64 = sqlx::query_scalar(
+            "INSERT INTO sections (survey_id, position, description) VALUES (?, ?, ?) RETURNING id",
+        )
+        .bind(survey.0)
+        .bind(pos as i64)
+        .bind(&s.description)
+        .fetch_one(&mut **tx)
+        .await?;
+
+        let mut questions = Vec::with_capacity(s.questions.len());
+        for (pos, q) in s.questions.into_iter().enumerate() {
+            let c = KindColumns::from(&q.kind);
+            let question_id: i64 = sqlx::query_scalar(
+                "INSERT INTO questions
+                   (section_id, position, kind, required, text, description, options, min, max, decimals)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            )
+            .bind(section_id)
+            .bind(pos as i64)
+            .bind(c.code)
+            .bind(q.required)
+            .bind(&q.text)
+            .bind(&q.description)
+            .bind(c.options)
+            .bind(c.min)
+            .bind(c.max)
+            .bind(c.decimals)
+            .fetch_one(&mut **tx)
+            .await?;
+            questions.push(Question {
+                id: QuestionId(question_id),
+                kind: q.kind,
+                required: q.required,
+                text: q.text,
+                description: q.description,
+            });
+        }
+        out.push(Section {
+            id: SectionId(section_id),
+            description: s.description,
+            questions,
+        });
+    }
+    Ok(out)
 }
 
 /// Stored kind codes. Never renumber.
