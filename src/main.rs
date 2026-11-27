@@ -37,6 +37,7 @@ async fn main() {
         surveys: SurveyService::new(pool, files),
         // Set COOKIE_SECURE=false only for plain-http deploys on a trusted network.
         cookie_secure: std::env::var("COOKIE_SECURE").map_or(true, |v| v != "false"),
+        default_lang: config.default_lang(),
     };
 
     bootstrap::run(&state).await;

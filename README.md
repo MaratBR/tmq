@@ -10,7 +10,7 @@ Rust end to end: [Leptos](https://leptos.dev) (SSR + hydration) on [Axum](https:
 make setup        # once: wasm target + cargo-leptos
 make dev          # http://127.0.0.1:4040, reloads on change; sign in as admin / admin
 make check        # fmt, clippy, wasm check, tests
-make reset-db     # after editing a migration (next start re-creates admin and /s/0)
+make reset-db     # after editing a migration (next start re-creates admin and sample surveys)
 ```
 
 `make` lists every target.
@@ -36,15 +36,19 @@ and `LEPTOS_SITE_ADDR=127.0.0.1:4040` unless they are already set. Migrations ru
 | `COOKIE_SECURE` | `true` | Set `false` only for plain-http deploys on a trusted network. |
 | `TMQ_CONFIG` | `tmq.toml` | Config file. Optional unless this var is set. |
 
-First start on an empty database creates user `admin` with password `admin`, and a sample
-survey with every question kind at `/s/0` owned by it. The server logs a warning on each start
+First start on an empty database creates user `admin` with password `admin`, and sample
+surveys with every question kind owned by it: `/s/0` in English, `/s/1` in Chinese, `/s/2` in Russian. The server logs a warning on each start
 until that password is changed (Account page). Change it before exposing the server.
 
 ## Config file (`tmq.toml`)
 
-All sections optional.
+All settings optional.
 
 ```toml
+# Interface language ("en" or "ru") for visitors who picked none in the header and whose
+# browser asks for none we have. Default and fallback for an unknown code: "en".
+language = "en"
+
 # File uploads. Without it, surveys can't have file questions.
 # Stub store: one file per upload in this local dir.
 [files]
@@ -53,6 +57,12 @@ dir = ".data/files"
 
 The repo's `tmq.toml` turns uploads on for dev (`.data/` is gitignored).
 
+## Languages
+
+The interface comes in English and Russian; survey content is shown as its owner wrote it.
+Each request picks: the `tmq_lang` cookie (set by the header's language picker), else the best
+match in the browser's `Accept-Language`, else `language` from `tmq.toml`.
+
 ## Layout
 
 Light DDD on the backend: one module per bounded context.
@@ -60,11 +70,12 @@ Light DDD on the backend: one module per bounded context.
 ```
 src/
   main.rs              server boot
+  i18n/                interface languages: Lang, Texts, one file per language
   backend/             server only
     config.rs          tmq.toml
     db.rs              connect + migrate
     crypto.rs          argon2id hashing, randomness (shared)
-    bootstrap.rs       first start: default admin + sample survey at /s/0
+    bootstrap.rs       first start: default admin + sample surveys at /s/0, /s/1, /s/2
     files.rs           blob store for uploads (local dir stub)
     accounts/          context: users, passwords, sessions
       user.rs          domain: Username, Password, User
@@ -81,9 +92,11 @@ src/
       store.rs         sqlite persistence
   api/                 server fns: ui <-> backend boundary, typed ApiError
     appearance.rs      light/dark choice (cookie)
+    language.rs        request language: cookie, Accept-Language, config default
     survey.rs          answer a survey: load, submit (multipart), answered-before cookie
   ui/                  Leptos pages and components
     question.rs        survey question controls
+    lang_picker.rs     header language menu; `texts()` for the page's language
     draft.rs           unsent answers kept in the browser (localStorage, files in IndexedDB)
     markdown.rs        safe Markdown rendering
 style/main.css         theme tokens (Blocky) + BEM styles

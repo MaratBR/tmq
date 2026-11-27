@@ -1,23 +1,36 @@
+use crate::i18n::Texts;
 use leptos::server_fn::codec::JsonEncoding;
 use leptos::server_fn::error::{FromServerFnError, ServerFnErrorErr};
 use serde::{Deserialize, Serialize};
 
-/// Error every server fn returns. `Display` is safe to show users.
+/// Error every server fn returns. Show users `message`, not `Display`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, thiserror::Error)]
 pub enum ApiError {
-    /// Request refused for a reason the user can fix.
+    /// Request refused for a reason the user can fix. Worded in the request's language.
     #[error("{0}")]
     Rejected(String),
-    #[error("Sign in to continue.")]
+    #[error("unauthorized")]
     Unauthorized,
-    /// Missing, or not visible to the caller.
+    /// Missing, or not visible to the caller. Worded in the request's language.
     #[error("{0}")]
     NotFound(String),
     /// Details are logged on the server, never sent.
-    #[error("Something went wrong. Try again.")]
+    #[error("internal error")]
     Internal,
-    #[error("Could not reach the server. Try again.")]
+    #[error("transport: {0}")]
     Transport(ServerFnErrorErr),
+}
+
+impl ApiError {
+    /// What to tell the user.
+    pub fn message(&self, t: &Texts) -> String {
+        match self {
+            Self::Rejected(msg) | Self::NotFound(msg) => msg.clone(),
+            Self::Unauthorized => t.err_sign_in.into(),
+            Self::Internal => t.err_internal.into(),
+            Self::Transport(_) => t.err_unreachable.into(),
+        }
+    }
 }
 
 impl FromServerFnError for ApiError {
@@ -55,12 +68,18 @@ impl ApiError {
 #[cfg(feature = "ssr")]
 impl From<crate::backend::accounts::AccountError> for ApiError {
     fn from(e: crate::backend::accounts::AccountError) -> Self {
-        use crate::backend::accounts::AccountError as E;
+        use crate::backend::accounts::{AccountError as E, Password, Username};
+        let t = super::language::texts();
+        let rejected = |msg: &str| Self::Rejected(msg.to_owned());
         match e {
             E::Internal(msg) => Self::internal(msg),
             // user vanished mid-request (e.g. deleted in another tab)
             E::NotFound => Self::Unauthorized,
-            other => Self::Rejected(other.to_string()),
+            E::InvalidUsername => Self::Rejected((t.err_username)(Username::MIN, Username::MAX)),
+            E::InvalidPassword => Self::Rejected((t.err_password)(Password::MIN, Password::MAX)),
+            E::UsernameTaken => rejected(t.err_username_taken),
+            E::WrongCredentials => rejected(t.err_wrong_credentials),
+            E::WrongPassword => rejected(t.err_wrong_password),
         }
         .reply()
     }
@@ -70,11 +89,101 @@ impl From<crate::backend::accounts::AccountError> for ApiError {
 impl From<crate::backend::surveys::SurveyError> for ApiError {
     fn from(e: crate::backend::surveys::SurveyError) -> Self {
         use crate::backend::surveys::SurveyError as E;
+        let t = super::language::texts();
         match e {
             E::Internal(msg) => Self::internal(msg),
-            E::NotFound => Self::NotFound(e.to_string()),
-            other => Self::Rejected(other.to_string()),
+            E::NotFound => Self::NotFound(t.err_survey_not_found.into()),
+            E::WrongPassword => Self::Rejected(t.err_survey_password.into()),
+            E::Invalid(problem) => Self::Rejected(words::invalid(t, &problem)),
         }
         .reply()
+    }
+}
+
+/// Survey problems in words.
+#[cfg(feature = "ssr")]
+mod words {
+    use crate::backend::surveys::{AnswerProblem as A, Invalid as I, QuestionProblem as Q};
+    use crate::i18n::Texts;
+
+    pub fn invalid(t: &Texts, problem: &I) -> String {
+        match problem {
+            I::UploadsOff => t.err_uploads_off.into(),
+            I::NameLength { max } => (t.err_name)(*max),
+            I::DescriptionTooLong => t.err_description_long.into(),
+            I::PasswordLength { max } => (t.err_survey_password_length)(*max),
+            I::SectionCount { max } => (t.err_section_count)(*max),
+            I::QuestionCount { max } => (t.err_question_count)(*max),
+            I::SectionDescriptionTooLong => t.err_section_description_long.into(),
+            I::Question { n, problem } => (t.err_question)(*n, &question(t, problem)),
+            I::AnsweredTwice => t.err_answered_twice.into(),
+            I::UnknownQuestion => t.err_unknown_question.into(),
+            I::Required { n } => (t.err_required)(*n),
+            I::MustBeOn { n } => (t.err_must_be_on)(*n),
+            I::UploadsTooLarge { max_mb } => (t.err_uploads_total)(*max_mb),
+            I::Answer { n, problem } => (t.err_answer)(*n, &answer(t, problem)),
+        }
+    }
+
+    fn question(t: &Texts, problem: &Q) -> String {
+        match problem {
+            Q::TextLength { max } => (t.q_text)(*max),
+            Q::DescriptionTooLong => t.q_description_long.into(),
+            Q::TooManyDecimals { max } => (t.q_decimals)(*max),
+            Q::BoundScale { bound, decimals } => (t.q_bound_scale)(&bound.to_string(), *decimals),
+            Q::MinAboveMax => t.q_min_above_max.into(),
+            Q::OptionCount { min, max } => (t.q_option_count)(*min, *max),
+            Q::OptionText { max } => (t.q_option_text)(*max),
+            Q::Picks { options } => (t.q_picks)(*options),
+        }
+    }
+
+    fn answer(t: &Texts, problem: &A) -> String {
+        match problem {
+            A::TextTooLong { max } => (t.a_text_long)(*max),
+            A::FileTooLarge { max_mb } => (t.a_file_large)(*max_mb),
+            A::WrongType => t.a_wrong_type.into(),
+            A::NotText => t.a_not_text.into(),
+            A::NotNumber => t.a_not_number.into(),
+            A::WholeNumber => t.a_whole_number.into(),
+            A::TooManyDecimals { max } => (t.a_decimals)(*max),
+            A::NumberTooLarge => t.a_number_large.into(),
+            A::OutOfRange { min, max } => {
+                let (min, max) = (min.map(|d| d.to_string()), max.map(|d| d.to_string()));
+                (t.a_range)(min.as_deref(), max.as_deref())
+            }
+            A::UnknownOption => t.a_unknown_option.into(),
+            A::Picks { min, max } => (t.a_picks)(*min, *max),
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::backend::surveys::Decimal;
+        use crate::i18n::Lang;
+
+        #[test]
+        fn words_compose() {
+            let en = Lang::En.texts();
+            let range = I::Answer {
+                n: 3,
+                problem: A::OutOfRange {
+                    min: Decimal::parse("0"),
+                    max: Decimal::parse("40"),
+                },
+            };
+            assert_eq!(invalid(en, &range), "Answer 3: must be between 0 and 40.");
+            let picks = I::Question {
+                n: 2,
+                problem: Q::Picks { options: 4 },
+            };
+            assert_eq!(
+                invalid(en, &picks),
+                "Question 2: picks must be within 1–4, minimum first."
+            );
+            let ru = Lang::Ru.texts();
+            assert_eq!(invalid(ru, &I::Required { n: 1 }), "Вопрос 1 обязателен.");
+        }
     }
 }

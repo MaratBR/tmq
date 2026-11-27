@@ -196,12 +196,13 @@ mod answered {
 mod convert {
     use super::*;
     use crate::backend::surveys::{
-        AccessKey, Answer, AnswerValue, Decimal, Question, QuestionKind, Survey, Upload, limits,
+        AccessKey, Answer, AnswerProblem, AnswerValue, Decimal, Invalid, Question, QuestionKind,
+        Survey, SurveyError, Upload, limits,
     };
     use std::collections::HashMap;
 
     pub fn key(raw: &str) -> Result<AccessKey, ApiError> {
-        AccessKey::parse(raw).ok_or_else(|| ApiError::NotFound("Survey not found.".into()).reply())
+        AccessKey::parse(raw).ok_or_else(|| SurveyError::NotFound.into())
     }
 
     pub struct Field {
@@ -215,7 +216,8 @@ mod convert {
     /// All fields of the form. Size is capped by the request body limit.
     pub async fn read_fields(data: MultipartData) -> Result<Vec<Field>, ApiError> {
         let unreadable = |_| {
-            ApiError::Rejected("Could not read the answers. Files may be too large.".into()).reply()
+            let msg = crate::api::language::texts().err_unreadable_answers;
+            ApiError::Rejected(msg.into()).reply()
         };
         let mut form = data
             .into_inner()
@@ -252,10 +254,11 @@ mod convert {
                 continue;
             }
             let Some(&(n, q)) = questions.get(&field.name) else {
-                return Err(reject("Answer to a question not in this survey."));
+                return Err(SurveyError::from(Invalid::UnknownQuestion).into());
             };
-            let bad = |msg: &str| reject(&format!("Answer {n}: {msg}"));
-            let text = || String::from_utf8(field.data.clone()).map_err(|_| bad("not valid text."));
+            let bad = |problem| ApiError::from(SurveyError::from(Invalid::Answer { n, problem }));
+            let text =
+                || String::from_utf8(field.data.clone()).map_err(|_| bad(AnswerProblem::NotText));
             let value = match &q.kind {
                 QuestionKind::Text | QuestionKind::RichText => AnswerValue::Text(text()?),
                 QuestionKind::Number(_) => {
@@ -264,7 +267,7 @@ mod convert {
                         continue;
                     }
                     AnswerValue::Number(
-                        Decimal::parse(text.trim()).ok_or_else(|| bad("enter a number."))?,
+                        Decimal::parse(text.trim()).ok_or_else(|| bad(AnswerProblem::NotNumber))?,
                     )
                 }
                 QuestionKind::Choice(_) => {
@@ -272,7 +275,7 @@ mod convert {
                         .parse::<u32>()
                         .ok()
                         .and_then(|i| 1u64.checked_shl(i))
-                        .ok_or_else(|| bad("unknown option."))?;
+                        .ok_or_else(|| bad(AnswerProblem::UnknownOption))?;
                     // checkboxes send one field per pick
                     if let Some(Answer {
                         value: AnswerValue::Choices(mask),
@@ -297,10 +300,6 @@ mod convert {
             });
         }
         Ok(out)
-    }
-
-    fn reject(msg: &str) -> ApiError {
-        ApiError::Rejected(msg.to_owned()).reply()
     }
 
     impl From<Survey> for SurveyView {

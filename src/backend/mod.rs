@@ -18,4 +18,6 @@ pub struct AppState {
     pub surveys: SurveyService,
     /// Mark session cookie `Secure` (https only; localhost is exempt).
     pub cookie_secure: bool,
+    /// Interface language when neither the browser's cookie nor its `Accept-Language` picks one.
+    pub default_lang: crate::i18n::Lang,
 }

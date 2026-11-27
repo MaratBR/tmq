@@ -1,6 +1,6 @@
 use super::access_key::AccessKey;
 use super::answer::{Answer, AnswerValue};
-use super::error::SurveyError;
+use super::error::{AnswerProblem, Invalid, QuestionProblem, SurveyError};
 use super::number::Decimal;
 use crate::backend::accounts::UserId;
 use std::collections::HashMap;
@@ -114,58 +114,64 @@ pub struct ChoiceRules {
 
 impl NumberRules {
     /// Check settings; put `min` and `max` at scale `decimals`.
-    fn validate(&mut self) -> Result<(), String> {
+    fn validate(&mut self) -> Result<(), QuestionProblem> {
         let d = self.decimals;
         if d > limits::DECIMALS {
-            return Err(format!("at most {} decimal places.", limits::DECIMALS));
+            return Err(QuestionProblem::TooManyDecimals {
+                max: limits::DECIMALS,
+            });
         }
         for bound in [&mut self.min, &mut self.max].into_iter().flatten() {
-            *bound = bound
-                .rescale(d)
-                .ok_or_else(|| format!("limit {bound} does not fit {d} decimal places."))?;
+            *bound = bound.rescale(d).ok_or(QuestionProblem::BoundScale {
+                bound: *bound,
+                decimals: d,
+            })?;
         }
         if let (Some(min), Some(max)) = (self.min, self.max)
             && min > max
         {
-            return Err("minimum is above maximum.".into());
+            return Err(QuestionProblem::MinAboveMax);
         }
         Ok(())
     }
 
     /// Answer at scale `decimals`, inside the range.
-    fn check(&self, value: Decimal) -> Result<Decimal, String> {
+    fn check(&self, value: Decimal) -> Result<Decimal, AnswerProblem> {
         let Some(value) = value.rescale(self.decimals) else {
             return Err(if value.scale() > self.decimals {
                 match self.decimals {
-                    0 => "use a whole number.".into(),
-                    d => format!("use at most {d} decimal places."),
+                    0 => AnswerProblem::WholeNumber,
+                    max => AnswerProblem::TooManyDecimals { max },
                 }
             } else {
-                "number is too large.".into()
+                AnswerProblem::NumberTooLarge
             });
         };
-        let range = match (self.min, self.max) {
-            (Some(min), Some(max)) if value < min || value > max => {
-                format!("between {min} and {max}")
-            }
-            (Some(min), _) if value < min => format!("at least {min}"),
-            (_, Some(max)) if value > max => format!("at most {max}"),
-            _ => return Ok(value),
-        };
-        Err(format!("must be {range}."))
+        let below = self.min.is_some_and(|min| value < min);
+        let above = self.max.is_some_and(|max| value > max);
+        if below || above {
+            return Err(AnswerProblem::OutOfRange {
+                min: self.min,
+                max: self.max,
+            });
+        }
+        Ok(value)
     }
 }
 
 impl ChoiceRules {
     /// Check settings; trim options.
-    fn validate(&mut self) -> Result<(), String> {
+    fn validate(&mut self) -> Result<(), QuestionProblem> {
         use limits::{OPTION_TEXT, OPTIONS};
         for opt in &mut self.options {
             *opt = opt.trim().to_owned();
         }
         let n = self.options.len();
         if !(2..=OPTIONS).contains(&n) {
-            return Err(format!("needs 2–{OPTIONS} options."));
+            return Err(QuestionProblem::OptionCount {
+                min: 2,
+                max: OPTIONS,
+            });
         }
         // options are stored one per line
         if self
@@ -173,28 +179,24 @@ impl ChoiceRules {
             .iter()
             .any(|o| o.is_empty() || o.contains(['\n', '\r']) || too_long(o, OPTION_TEXT))
         {
-            return Err(format!(
-                "options must be 1–{OPTION_TEXT} characters on one line."
-            ));
+            return Err(QuestionProblem::OptionText { max: OPTION_TEXT });
         }
         if self.min < 1 || self.min > self.max || usize::from(self.max) > n {
-            return Err(format!("picks must be within 1–{n}, minimum first."));
+            return Err(QuestionProblem::Picks { options: n });
         }
         Ok(())
     }
 
     /// `None` for no picks.
-    fn check(&self, mask: u64) -> Result<Option<u64>, String> {
+    fn check(&self, mask: u64) -> Result<Option<u64>, AnswerProblem> {
         if mask >> self.options.len() != 0 {
-            return Err("unknown option.".into());
+            return Err(AnswerProblem::UnknownOption);
         }
         let picked = mask.count_ones();
-        let (min, max) = (u32::from(self.min), u32::from(self.max));
-        if picked != 0 && (picked < min || picked > max) {
-            return Err(match (min, max) {
-                (1, 1) => "pick one option.".into(),
-                (a, b) if a == b => format!("pick {a} options."),
-                (a, b) => format!("pick {a}–{b} options."),
+        if picked != 0 && (picked < u32::from(self.min) || picked > u32::from(self.max)) {
+            return Err(AnswerProblem::Picks {
+                min: self.min,
+                max: self.max,
             });
         }
         Ok((picked != 0).then_some(mask))
@@ -221,7 +223,7 @@ impl Question {
     ) -> Result<Option<AnswerValue>, SurveyError> {
         use AnswerValue as V;
         use QuestionKind as K;
-        let bad = |msg: String| SurveyError::invalid(format!("Answer {n}: {msg}"));
+        let bad = |problem| SurveyError::from(Invalid::Answer { n, problem });
 
         let value = match (&self.kind, value) {
             (K::Bool, None) => Some(V::Bool(false)),
@@ -229,7 +231,9 @@ impl Question {
             (K::Text | K::RichText, Some(V::Text(text))) => {
                 let text = text.trim();
                 if too_long(text, limits::TEXT_ANSWER) {
-                    return Err(bad(format!("at most {} characters.", limits::TEXT_ANSWER)));
+                    return Err(bad(AnswerProblem::TextTooLong {
+                        max: limits::TEXT_ANSWER,
+                    }));
                 }
                 (!text.is_empty()).then(|| V::Text(text.to_owned()))
             }
@@ -240,21 +244,19 @@ impl Question {
             (K::Bool, Some(V::Bool(on))) => Some(V::Bool(on)),
             (K::File, Some(V::Upload(file))) => {
                 if file.data.len() > limits::FILE_SIZE {
-                    return Err(bad(format!("file is over {} MB.", limits::FILE_SIZE >> 20)));
+                    return Err(bad(AnswerProblem::FileTooLarge {
+                        max_mb: limits::FILE_SIZE >> 20,
+                    }));
                 }
                 // an empty upload is no file picked
                 (!file.data.is_empty()).then(|| V::Upload(file.cleaned()))
             }
-            (_, Some(_)) => return Err(bad("wrong type.".into())),
+            (_, Some(_)) => return Err(bad(AnswerProblem::WrongType)),
         };
 
         match value {
-            None if self.required => {
-                Err(SurveyError::invalid(format!("Question {n} is required.")))
-            }
-            Some(V::Bool(false)) if self.required => Err(SurveyError::invalid(format!(
-                "Question {n} must be switched on."
-            ))),
+            None if self.required => Err(Invalid::Required { n }.into()),
+            Some(V::Bool(false)) if self.required => Err(Invalid::MustBeOn { n }.into()),
             value => Ok(value),
         }
     }
@@ -299,7 +301,7 @@ impl Survey {
         let mut given = HashMap::with_capacity(answers.len());
         for a in answers {
             if given.insert(a.question_id, a.value).is_some() {
-                return Err(SurveyError::invalid("Question answered twice."));
+                return Err(Invalid::AnsweredTwice.into());
             }
         }
 
@@ -312,10 +314,10 @@ impl Survey {
             if let AnswerValue::Upload(file) = &value {
                 upload_size += file.data.len();
                 if upload_size > limits::UPLOAD_SIZE {
-                    return Err(SurveyError::invalid(format!(
-                        "Files add up to over {} MB.",
-                        limits::UPLOAD_SIZE >> 20
-                    )));
+                    return Err(Invalid::UploadsTooLarge {
+                        max_mb: limits::UPLOAD_SIZE >> 20,
+                    }
+                    .into());
                 }
             }
             out.push(Answer {
@@ -325,9 +327,7 @@ impl Survey {
         }
 
         if !given.is_empty() {
-            return Err(SurveyError::invalid(
-                "Answer to a question not in this survey.",
-            ));
+            return Err(Invalid::UnknownQuestion.into());
         }
         Ok(out)
     }
@@ -369,46 +369,38 @@ impl NewSurvey {
 
         self.name = self.name.trim().to_owned();
         if self.name.is_empty() || too_long(&self.name, NAME) {
-            return Err(SurveyError::invalid(format!(
-                "Name must be 1–{NAME} characters."
-            )));
+            return Err(Invalid::NameLength { max: NAME }.into());
         }
         if too_long(&self.description, DESCRIPTION) {
-            return Err(SurveyError::invalid("Survey description is too long."));
+            return Err(Invalid::DescriptionTooLong.into());
         }
         if let Some(pw) = &self.password
             && (pw.is_empty() || too_long(pw, PASSWORD))
         {
-            return Err(SurveyError::invalid(format!(
-                "Survey password must be 1–{PASSWORD} characters."
-            )));
+            return Err(Invalid::PasswordLength { max: PASSWORD }.into());
         }
         if self.sections.is_empty() || self.sections.len() > SECTIONS {
-            return Err(SurveyError::invalid(format!(
-                "A survey needs 1–{SECTIONS} sections."
-            )));
+            return Err(Invalid::SectionCount { max: SECTIONS }.into());
         }
         let total: usize = self.sections.iter().map(|s| s.questions.len()).sum();
         if total == 0 || total > QUESTIONS {
-            return Err(SurveyError::invalid(format!(
-                "A survey needs 1–{QUESTIONS} questions."
-            )));
+            return Err(Invalid::QuestionCount { max: QUESTIONS }.into());
         }
 
         let mut n = 0;
         for section in &mut self.sections {
             if too_long(&section.description, DESCRIPTION) {
-                return Err(SurveyError::invalid("Section description is too long."));
+                return Err(Invalid::SectionDescriptionTooLong.into());
             }
             for q in &mut section.questions {
                 n += 1;
-                let bad = |msg: String| SurveyError::invalid(format!("Question {n}: {msg}"));
+                let bad = |problem| SurveyError::from(Invalid::Question { n, problem });
                 q.text = q.text.trim().to_owned();
                 if q.text.is_empty() || too_long(&q.text, QUESTION_TEXT) {
-                    return Err(bad(format!("text must be 1–{QUESTION_TEXT} characters.")));
+                    return Err(bad(QuestionProblem::TextLength { max: QUESTION_TEXT }));
                 }
                 if too_long(&q.description, DESCRIPTION) {
-                    return Err(bad("description is too long.".into()));
+                    return Err(bad(QuestionProblem::DescriptionTooLong));
                 }
                 match &mut q.kind {
                     QuestionKind::Number(rules) => rules.validate().map_err(bad)?,

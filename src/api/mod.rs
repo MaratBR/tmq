@@ -5,6 +5,7 @@ pub mod account;
 pub mod appearance;
 pub mod auth;
 mod error;
+pub mod language;
 #[cfg(feature = "ssr")]
 mod session;
 pub mod survey;

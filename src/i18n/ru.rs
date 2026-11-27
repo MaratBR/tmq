@@ -1,0 +1,205 @@
+use super::Texts;
+
+pub static TEXTS: Texts = Texts {
+    page_not_found: "Страница не найдена.",
+    sign_in: "Войти",
+    sign_up: "Регистрация",
+    sign_out: "Выйти",
+    dark_mode: "Тёмная тема",
+    light_mode: "Светлая тема",
+    language: "Язык",
+
+    home_title: "Задавайте людям вопросы.",
+    home_signed_in_before: "Вы вошли как ",
+    home_signed_in_after: ". Опросы скоро появятся.",
+    home_pitch: "Создайте опрос, поделитесь ссылкой, читайте ответы. ",
+    home_create_account: "Создайте аккаунт",
+    home_to_start: ", чтобы начать.",
+
+    username: "Имя пользователя",
+    password: "Пароль",
+    username_hint: "3–32 символа: латинские буквы, цифры, _ или -",
+    password_hint: "Не меньше 8 символов",
+    create_account: "Создать аккаунт",
+    no_account: "Нет аккаунта? ",
+    have_account: "Уже есть аккаунт? ",
+
+    account: "Аккаунт",
+    new_username: "Новое имя пользователя",
+    save_username: "Сохранить имя",
+    username_changed: "Имя пользователя изменено.",
+    current_password: "Текущий пароль",
+    new_password: "Новый пароль",
+    signs_out_others: "Выполнит выход на всех других устройствах.",
+    change_password: "Сменить пароль",
+    password_changed: "Пароль изменён.",
+    delete_account: "Удаление аккаунта",
+    delete_warning: "Аккаунт будет удалён навсегда. Это нельзя отменить.",
+    delete_my_account: "Удалить мой аккаунт",
+
+    answered_before: "Вы уже отправляли ответы на этот опрос из этого браузера. \
+                      Повторная отправка добавит второй ответ.",
+    required_note: "Все вопросы обязательны, если не отмечены как необязательные.",
+    submit: "Отправить",
+    no_passwords: "Никогда не отправляйте пароли через эту форму.",
+    thank_you: "Спасибо.",
+    answers_sent: "Ваши ответы отправлены.",
+
+    optional: "(необязательно)",
+    your_answer: "Ваш ответ",
+    choose_exactly: |n| format!("Выберите {n}"),
+    choose_range: |a, b| format!("Выберите от {a} до {b}"),
+    number_hint,
+    decrease: "Уменьшить",
+    increase: "Увеличить",
+    no: "Нет",
+    yes: "Да",
+    editor_mode: "Режим редактора",
+    write: "Текст",
+    preview: "Просмотр",
+    bold: "Жирный",
+    italic: "Курсив",
+    link: "Ссылка",
+    bulleted_list: "Маркированный список",
+    code: "Код",
+    write_answer: "Напишите ответ…",
+    markdown_supported: "Поддерживается Markdown",
+    drop_file: "Перетащите файл сюда или ",
+    browse: "выберите",
+    up_to_mb: |n| format!("До {n} МБ"),
+    sent_with_answers: "Отправится вместе с ответами",
+    remove_file: "Убрать файл",
+    file_badge: "ФАЙЛ",
+
+    err_sign_in: "Войдите, чтобы продолжить.",
+    err_internal: "Что-то пошло не так. Попробуйте ещё раз.",
+    err_unreachable: "Не удалось связаться с сервером. Попробуйте ещё раз.",
+    err_unreadable_answers: "Не удалось прочитать ответы. Возможно, файлы слишком большие.",
+    err_username: |min, max| {
+        format!(
+            "Имя пользователя должно быть от {min} до {max} {}: латинские буквы, цифры, _ или -.",
+            chars(max)
+        )
+    },
+    err_password: |min, max| format!("Пароль должен быть от {min} до {max} {}.", chars(max)),
+    err_username_taken: "Это имя пользователя уже занято.",
+    err_wrong_credentials: "Неверное имя пользователя или пароль.",
+    err_wrong_password: "Неверный пароль.",
+    err_survey_not_found: "Опрос не найден.",
+    err_survey_password: "Неверный пароль опроса.",
+    err_uploads_off: "Загрузка файлов на этом сервере недоступна.",
+
+    err_name: |max| format!("Название должно быть от 1 до {max} {}.", chars(max)),
+    err_description_long: "Описание опроса слишком длинное.",
+    err_survey_password_length: |max| {
+        format!("Пароль опроса должен быть от 1 до {max} {}.", chars(max))
+    },
+    err_section_count: |max| {
+        let w = genitive(max as u64, "раздела", "разделов");
+        format!("В опросе должно быть от 1 до {max} {w}.")
+    },
+    err_question_count: |max| {
+        let w = genitive(max as u64, "вопроса", "вопросов");
+        format!("В опросе должно быть от 1 до {max} {w}.")
+    },
+    err_section_description_long: "Описание раздела слишком длинное.",
+    err_question: |n, msg| format!("Вопрос {n}: {msg}"),
+    q_text: |max| format!("текст должен быть от 1 до {max} {}.", chars(max)),
+    q_description_long: "описание слишком длинное.",
+    q_decimals: |max| format!("не больше {max} {} после запятой.", places(max)),
+    q_bound_scale: |bound, d| {
+        let w = count(u64::from(d), "знак", "знака", "знаков");
+        format!("граница {bound} не укладывается в {d} {w} после запятой.")
+    },
+    q_min_above_max: "минимум больше максимума.",
+    q_option_count: |min, max| {
+        let w = genitive(max as u64, "варианта", "вариантов");
+        format!("нужно от {min} до {max} {w}.")
+    },
+    q_option_text: |max| {
+        format!(
+            "варианты должны быть от 1 до {max} {} в одну строку.",
+            chars(max)
+        )
+    },
+    q_picks: |n| format!("можно выбрать от 1 до {n}, минимум не больше максимума."),
+
+    err_answered_twice: "На вопрос ответили дважды.",
+    err_unknown_question: "Ответ на вопрос, которого нет в этом опросе.",
+    err_required: |n| format!("Вопрос {n} обязателен."),
+    err_must_be_on: |n| format!("Вопрос {n} нужно включить."),
+    err_uploads_total: |mb| format!("Файлы вместе больше {mb} МБ."),
+    err_answer: |n, msg| format!("Ответ {n}: {msg}"),
+    a_text_long: |max| format!("не больше {max} {}.", chars(max)),
+    a_file_large: |mb| format!("файл больше {mb} МБ."),
+    a_wrong_type: "неверный тип.",
+    a_not_text: "это не текст.",
+    a_not_number: "введите число.",
+    a_whole_number: "введите целое число.",
+    a_decimals: |d| format!("не больше {d} {} после запятой.", places(d)),
+    a_number_large: "слишком большое число.",
+    a_range: |min, max| match (min, max) {
+        (Some(a), Some(b)) => format!("должно быть от {a} до {b}."),
+        (Some(a), None) => format!("должно быть не меньше {a}."),
+        (None, Some(b)) => format!("должно быть не больше {b}."),
+        (None, None) => "вне допустимого диапазона.".into(),
+    },
+    a_unknown_option: "неизвестный вариант.",
+    a_picks: |min, max| match (min, max) {
+        (1, 1) => "выберите один вариант.".into(),
+        (a, b) if a == b => {
+            let w = count(u64::from(a), "вариант", "варианта", "вариантов");
+            format!("выберите {a} {w}.")
+        }
+        (a, b) => {
+            let w = genitive(u64::from(b), "варианта", "вариантов");
+            format!("выберите от {a} до {b} {w}.")
+        }
+    },
+};
+
+fn number_hint(decimals: u8, min: Option<&str>, max: Option<&str>) -> String {
+    let range = match (min, max) {
+        (Some(a), Some(b)) => Some(format!("от {a} до {b}")),
+        (Some(a), None) => Some(format!("не меньше {a}")),
+        (None, Some(b)) => Some(format!("не больше {b}")),
+        (None, None) => None,
+    };
+    if decimals == 0 {
+        return range.map_or("Целое число".into(), |r| {
+            format!("Целое число, {r}")
+        });
+    }
+    let rule = format!("{decimals} {} после запятой", places(decimals));
+    match range {
+        Some(r) => format!("{r}, до {rule}"),
+        None => format!("До {rule}"),
+    }
+}
+
+/// "символа"/"символов" after "до N", "не больше N".
+fn chars(n: usize) -> &'static str {
+    genitive(n as u64, "символа", "символов")
+}
+
+/// "знака"/"знаков" after "до N", "не больше N".
+fn places(n: u8) -> &'static str {
+    genitive(u64::from(n), "знака", "знаков")
+}
+
+/// Noun after a number: 1 вариант, 2 варианта, 5 вариантов.
+fn count(n: u64, one: &'static str, few: &'static str, many: &'static str) -> &'static str {
+    match (n % 10, n % 100) {
+        (1, r) if r != 11 => one,
+        (2..=4, r) if !(12..=14).contains(&r) => few,
+        _ => many,
+    }
+}
+
+/// Noun in genitive after "до N", "не больше N": до 1 варианта, до 5 вариантов.
+fn genitive(n: u64, one: &'static str, many: &'static str) -> &'static str {
+    match (n % 10, n % 100) {
+        (1, r) if r != 11 => one,
+        _ => many,
+    }
+}

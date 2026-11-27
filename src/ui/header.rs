@@ -1,10 +1,12 @@
 use super::auth::use_auth;
+use super::lang_picker::{LangPicker, texts};
 use super::mode_switch::ModeSwitch;
 use leptos::prelude::*;
 
 #[component]
 pub fn Header() -> impl IntoView {
     let auth = use_auth();
+    let t = texts();
     view! {
         <header class="header">
             <a href="/" class="header__brand">"tmq"</a>
@@ -15,17 +17,20 @@ pub fn Header() -> impl IntoView {
                             Ok(Some(user)) => view! {
                                 <a href="/account" class="header__link">{user.username}</a>
                                 <ActionForm action=auth.sign_out attr:class="header__form">
-                                    <button type="submit" class="button button--link">"Sign out"</button>
+                                    <button type="submit" class="button button--link">{t.sign_out}</button>
                                 </ActionForm>
                             }.into_any(),
                             _ => view! {
-                                <a href="/sign-in" class="header__link">"Sign in"</a>
-                                <a href="/sign-up" class="header__link">"Sign up"</a>
+                                <a href="/sign-in" class="header__link">{t.sign_in}</a>
+                                <a href="/sign-up" class="header__link">{t.sign_up}</a>
                             }.into_any(),
                         }
                     })}
                 </Transition>
-                <ModeSwitch/>
+                <div class="header__tools">
+                    <LangPicker/>
+                    <ModeSwitch/>
+                </div>
             </nav>
         </header>
     }

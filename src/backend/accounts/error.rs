@@ -1,22 +1,19 @@
-use super::user::{Password, Username};
-
+/// Data only, no wording: the api words errors for users.
 #[derive(Debug, thiserror::Error)]
 pub enum AccountError {
-    #[error(
-        "Username must be {}–{} characters: letters, numbers, _ or -.",
-        Username::MIN,
-        Username::MAX
-    )]
+    /// Breaks `Username::parse` rules.
+    #[error("invalid username")]
     InvalidUsername,
-    #[error("Password must be {}–{} characters.", Password::MIN, Password::MAX)]
+    /// Breaks `Password::parse` rules.
+    #[error("invalid password")]
     InvalidPassword,
-    #[error("That username is taken.")]
+    #[error("username taken")]
     UsernameTaken,
     /// Sign in failed. Same error for unknown user and bad password.
-    #[error("Wrong username or password.")]
+    #[error("wrong username or password")]
     WrongCredentials,
     /// Signed-in user re-confirmed with a bad password.
-    #[error("Wrong password.")]
+    #[error("wrong password")]
     WrongPassword,
     #[error("account not found")]
     NotFound,

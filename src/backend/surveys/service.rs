@@ -2,7 +2,7 @@
 
 use super::access_key::AccessKey;
 use super::answer::{Answer, ClientInfo, Response, ResponseId};
-use super::error::SurveyError;
+use super::error::{Invalid, SurveyError};
 use super::file::{Download, FileId};
 use super::store::SurveyStore;
 use super::survey::{NewSurvey, Survey, SurveyFlags, limits};
@@ -60,7 +60,7 @@ impl SurveyService {
     ) -> Result<Survey, SurveyError> {
         let mut new = new.validate()?;
         if new.has_file_questions() && !self.uploads_enabled() {
-            return Err(SurveyError::uploads_off());
+            return Err(Invalid::UploadsOff.into());
         }
         let password_hash = match new.password.take() {
             Some(pw) => Some(crypto::hash_secret(pw).await?),

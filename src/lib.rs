@@ -1,6 +1,7 @@
 pub mod api;
 #[cfg(feature = "ssr")]
 pub mod backend;
+pub mod i18n;
 pub mod ui;
 
 #[cfg(feature = "hydrate")]

@@ -1,4 +1,7 @@
-# Server config. Every section is optional.
+# Server config. Every setting is optional.
+
+# Interface language when the browser picks none we have: "en" or "ru".
+# language = "en"
 
 # File uploads. Leave out to turn file questions off.
 # Dev stub: files go to a local folder.

@@ -11,7 +11,9 @@ Light DDD: one bounded context per dir (`accounts/`, `surveys/`). Shared infra a
   return `NotFound`, never "forbidden") and capability checks (e.g. uploads off).
 - `store.rs`: sqlx persistence, `pub(super)`. Concrete struct, no repo trait.
   Stored enum codes live here and are never renumbered.
-- `error.rs`: context error enum. `Invalid(msg)` messages are shown to users; `Internal` is not.
+- `error.rs`: context error enum. Data only, no user-facing wording (the api words errors in the
+  reader's language): user-fixable cases are variants with the numbers they need (surveys:
+  `Invalid`, `QuestionProblem`, `AnswerProblem`). `Display` is for logs.
 - `mod.rs` re-exports the public surface.
 
 ## Invariants worth knowing

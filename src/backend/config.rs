@@ -1,5 +1,6 @@
 //! Server config file (`tmq.toml`). Everything in it is optional.
 
+use crate::i18n::Lang;
 use serde::Deserialize;
 use std::path::PathBuf;
 
@@ -8,6 +9,9 @@ const DEFAULT_PATH: &str = "tmq.toml";
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
+    /// Interface language code for visitors who picked none and whose browser
+    /// asks for none we have. Absent or unknown = English.
+    pub language: Option<String>,
     /// File uploads. Absent = file questions unavailable.
     pub files: Option<FilesConfig>,
 }
@@ -39,6 +43,18 @@ impl Config {
     fn parse(text: &str) -> Result<Self, toml::de::Error> {
         toml::from_str(text)
     }
+
+    /// `language` as a `Lang`. An unknown code is logged and falls back.
+    pub fn default_lang(&self) -> Lang {
+        let Some(code) = &self.language else {
+            return Lang::FALLBACK;
+        };
+        Lang::parse(code).unwrap_or_else(|| {
+            let fallback = Lang::FALLBACK.code();
+            leptos::logging::error!("config: unknown language {code:?}, using {fallback}");
+            Lang::FALLBACK
+        })
+    }
 }
 
 #[cfg(test)]
@@ -51,6 +67,14 @@ mod tests {
         let c = Config::parse("[files]\ndir = \".data/files\"").unwrap();
         assert_eq!(c.files.unwrap().dir, PathBuf::from(".data/files"));
         assert!(Config::parse("[files]\ndri = \"x\"").is_err());
+    }
+
+    #[test]
+    fn default_lang() {
+        let lang = |toml: &str| Config::parse(toml).unwrap().default_lang();
+        assert_eq!(lang(""), Lang::En);
+        assert_eq!(lang("language = \"ru\""), Lang::Ru);
+        assert_eq!(lang("language = \"xx\""), Lang::En);
     }
 
     #[test]

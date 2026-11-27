@@ -1,24 +1,105 @@
+use super::number::Decimal;
+
 #[derive(Debug, thiserror::Error)]
 pub enum SurveyError {
-    /// Bad input. Message is safe to show.
-    #[error("{0}")]
-    Invalid(String),
+    /// Bad input the user can fix. The api words it for them.
+    #[error("invalid: {0:?}")]
+    Invalid(Invalid),
     /// Missing, or not visible to the caller.
-    #[error("Survey not found.")]
+    #[error("survey not found")]
     NotFound,
-    #[error("Wrong survey password.")]
+    #[error("wrong survey password")]
     WrongPassword,
     #[error("internal: {0}")]
     Internal(String),
 }
 
-impl SurveyError {
-    pub(super) fn invalid(msg: impl Into<String>) -> Self {
-        Self::Invalid(msg.into())
-    }
+/// Why input was refused. Data only, no wording. Numbers `n` count
+/// questions from 1 across sections.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Invalid {
+    UploadsOff,
 
-    pub(super) fn uploads_off() -> Self {
-        Self::invalid("File uploads are not available on this server.")
+    // survey settings
+    NameLength { max: usize },
+    DescriptionTooLong,
+    PasswordLength { max: usize },
+    SectionCount { max: usize },
+    QuestionCount { max: usize },
+    SectionDescriptionTooLong,
+    Question { n: usize, problem: QuestionProblem },
+
+    // submissions
+    AnsweredTwice,
+    UnknownQuestion,
+    Required { n: usize },
+    MustBeOn { n: usize },
+    UploadsTooLarge { max_mb: usize },
+    Answer { n: usize, problem: AnswerProblem },
+}
+
+/// A question's settings are wrong.
+#[derive(Debug, Clone, PartialEq)]
+pub enum QuestionProblem {
+    TextLength {
+        max: usize,
+    },
+    DescriptionTooLong,
+    TooManyDecimals {
+        max: u8,
+    },
+    /// A limit has more fraction digits than the question allows.
+    BoundScale {
+        bound: Decimal,
+        decimals: u8,
+    },
+    MinAboveMax,
+    OptionCount {
+        min: usize,
+        max: usize,
+    },
+    OptionText {
+        max: usize,
+    },
+    /// Picks must be within 1–`options`, minimum first.
+    Picks {
+        options: usize,
+    },
+}
+
+/// An answer breaks its question's rules.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AnswerProblem {
+    TextTooLong {
+        max: usize,
+    },
+    FileTooLarge {
+        max_mb: usize,
+    },
+    /// Value of another kind than the question asks for.
+    WrongType,
+    /// Form field is not UTF-8.
+    NotText,
+    NotNumber,
+    WholeNumber,
+    TooManyDecimals {
+        max: u8,
+    },
+    NumberTooLarge,
+    OutOfRange {
+        min: Option<Decimal>,
+        max: Option<Decimal>,
+    },
+    UnknownOption,
+    Picks {
+        min: u8,
+        max: u8,
+    },
+}
+
+impl From<Invalid> for SurveyError {
+    fn from(e: Invalid) -> Self {
+        Self::Invalid(e)
     }
 }
 

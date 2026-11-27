@@ -4,12 +4,14 @@
 
 use crate::api::survey::{KindView, QuestionView};
 use crate::ui::draft::notify;
+use crate::ui::lang_picker::texts;
 use crate::ui::markdown;
 use leptos::html;
 use leptos::prelude::*;
 
 #[component]
 pub fn Question(question: QuestionView) -> impl IntoView {
+    let t = texts();
     let field = question.field();
     // a switch is always answered: off unless switched on
     let optional = !question.required && question.kind != KindView::Bool;
@@ -22,7 +24,7 @@ pub fn Question(question: QuestionView) -> impl IntoView {
     });
     let label = view! {
         {question.text}
-        {optional.then(|| view! { " " <span class="question__optional">"(optional)"</span> })}
+        {optional.then(|| view! { " " <span class="question__optional">{t.optional}</span> })}
     };
     let required = question.required;
 
@@ -39,7 +41,7 @@ pub fn Question(question: QuestionView) -> impl IntoView {
             let control = match kind {
                 KindView::Text => view! {
                     <input id=field.clone() name=field.clone() class="textbox" type="text"
-                        placeholder="Your answer" maxlength="10000"
+                        placeholder=t.your_answer maxlength="10000"
                         required=required aria-describedby=desc_id/>
                 }
                 .into_any(),
@@ -72,14 +74,15 @@ pub fn Question(question: QuestionView) -> impl IntoView {
 /// Radio tiles for one pick, else checkbox tiles that stop at `max`.
 #[component]
 fn Choices(field: String, options: Vec<String>, min: u8, max: u8, required: bool) -> impl IntoView {
+    let t = texts();
     let single = min == 1 && max == 1;
     let picked = RwSignal::new(0u64);
     let count = move || picked.get().count_ones();
     let hint = (!single).then(|| {
         let rule = if min == max {
-            format!("Choose {min}")
+            (t.choose_exactly)(min)
         } else {
-            format!("Choose {min} to {max}")
+            (t.choose_range)(min, max)
         };
         view! {
             <div class="question__meta">
@@ -124,6 +127,7 @@ fn Stepper(
     min: Option<String>,
     max: Option<String>,
 ) -> impl IntoView {
+    let t = texts();
     let input = NodeRef::<html::Input>::new();
     let lo = min.as_deref().and_then(|s| s.parse::<f64>().ok());
     let hi = max.as_deref().and_then(|s| s.parse::<f64>().ok());
@@ -145,19 +149,7 @@ fn Stepper(
     };
 
     let (min, max) = (min.as_deref().map(plain), max.as_deref().map(plain));
-    let range = match (&min, &max) {
-        (Some(a), Some(b)) if a.starts_with('-') => Some(format!("{a} to {b}")),
-        (Some(a), Some(b)) => Some(format!("{a}–{b}")),
-        (Some(a), None) => Some(format!("at least {a}")),
-        (None, Some(b)) => Some(format!("at most {b}")),
-        (None, None) => None,
-    };
-    let hint = match (decimals, range) {
-        (0, Some(r)) => format!("Whole number, {r}"),
-        (0, None) => "Whole number".into(),
-        (1, r) => with_range(r, "up to 1 decimal place"),
-        (d, r) => with_range(r, &format!("up to {d} decimal places")),
-    };
+    let hint = (t.number_hint)(decimals, min.as_deref(), max.as_deref());
     let hint_id = format!("{field}-hint");
     let described = desc_id.map_or(hint_id.clone(), |d| format!("{d} {hint_id}"));
     let negative = lo.is_none_or(|lo| lo < 0.0);
@@ -171,7 +163,7 @@ fn Stepper(
     view! {
         <div class="question__row">
             <div class="stepper">
-                <button type="button" class="stepper__button" aria-label="Decrease"
+                <button type="button" class="stepper__button" aria-label=t.decrease
                     on:click=move |_| step(-1.0)>
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
                         stroke-width="2" aria-hidden="true"><path d="M3 8h10"></path></svg>
@@ -179,7 +171,7 @@ fn Stepper(
                 <input node_ref=input id=field.clone() name=field class="stepper__input" type="text"
                     inputmode=mode autocomplete="off" placeholder="0" required=required
                     aria-describedby=described/>
-                <button type="button" class="stepper__button" aria-label="Increase"
+                <button type="button" class="stepper__button" aria-label=t.increase
                     on:click=move |_| step(1.0)>
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
                         stroke-width="2" aria-hidden="true"><path d="M3 8h10M8 3v10"></path></svg>
@@ -198,23 +190,17 @@ fn plain(s: &str) -> String {
     }
 }
 
-fn with_range(range: Option<String>, rule: &str) -> String {
-    match range {
-        Some(r) => format!("{r}, {rule}"),
-        None => format!("{}{}", rule[..1].to_uppercase(), &rule[1..]),
-    }
-}
-
 /// Checkbox shown as an on/off switch. Css draws the state.
 #[component]
 fn Switch(field: String, desc_id: Option<String>, required: bool) -> impl IntoView {
+    let t = texts();
     view! {
         <label class="switch">
             <input id=field.clone() name=field class="switch__input" type="checkbox" role="switch"
                 required=required aria-describedby=desc_id/>
             <span class="switch__track" aria-hidden="true"></span>
-            <span class="switch__state switch__state--off" aria-hidden="true">"No"</span>
-            <span class="switch__state switch__state--on" aria-hidden="true">"Yes"</span>
+            <span class="switch__state switch__state--off" aria-hidden="true">{t.no}</span>
+            <span class="switch__state switch__state--on" aria-hidden="true">{t.yes}</span>
         </label>
     }
 }
@@ -222,6 +208,7 @@ fn Switch(field: String, desc_id: Option<String>, required: bool) -> impl IntoVi
 /// Markdown answer: write with a small toolbar, or preview.
 #[component]
 fn RichText(field: String, desc_id: Option<String>) -> impl IntoView {
+    let t = texts();
     let area = NodeRef::<html::Textarea>::new();
     let text = RwSignal::new(String::new());
     let preview = RwSignal::new(false);
@@ -240,29 +227,29 @@ fn RichText(field: String, desc_id: Option<String>) -> impl IntoView {
     view! {
         <div class="editor">
             <div class="editor__bar">
-                <div class="editor__tabs" role="tablist" aria-label="Editor mode">
+                <div class="editor__tabs" role="tablist" aria-label=t.editor_mode>
                     <button type="button" role="tab" class="editor__tab"
                         aria-selected=move || (!preview.get()).to_string()
-                        on:click=move |_| preview.set(false)>"Write"</button>
+                        on:click=move |_| preview.set(false)>{t.write}</button>
                     <button type="button" role="tab" class="editor__tab"
                         aria-selected=move || preview.get().to_string()
-                        on:click=move |_| preview.set(true)>"Preview"</button>
+                        on:click=move |_| preview.set(true)>{t.preview}</button>
                 </div>
                 <div class="editor__tools" hidden=preview>
-                    {tool("Bold", "M5 3.5h5a3 3 0 010 6H5zM5 9.5h5.8a3 3 0 010 6H5z", Edit::Wrap("**"))}
-                    {tool("Italic", "M8 3.5h6M4 14.5h6M11 3.5l-4 11", Edit::Wrap("_"))}
-                    {tool("Link", "M7.5 10.5a3 3 0 004.2 0l2.6-2.6a3 3 0 00-4.2-4.2l-.9.9M10.5 7.5a3 3 0 00-4.2 0L3.7 10.1a3 3 0 004.2 4.2l.9-.9", Edit::Link)}
-                    {tool("Bulleted list", "M7 4.5h8M7 9h8M7 13.5h8M3 4.5h.5M3 9h.5M3 13.5h.5", Edit::List)}
-                    {tool("Code", "M6 5L2.5 9 6 13M12 5l3.5 4-3.5 4", Edit::Wrap("`"))}
+                    {tool(t.bold, "M5 3.5h5a3 3 0 010 6H5zM5 9.5h5.8a3 3 0 010 6H5z", Edit::Wrap("**"))}
+                    {tool(t.italic, "M8 3.5h6M4 14.5h6M11 3.5l-4 11", Edit::Wrap("_"))}
+                    {tool(t.link, "M7.5 10.5a3 3 0 004.2 0l2.6-2.6a3 3 0 00-4.2-4.2l-.9.9M10.5 7.5a3 3 0 00-4.2 0L3.7 10.1a3 3 0 004.2 4.2l.9-.9", Edit::Link)}
+                    {tool(t.bulleted_list, "M7 4.5h8M7 9h8M7 13.5h8M3 4.5h.5M3 9h.5M3 13.5h.5", Edit::List)}
+                    {tool(t.code, "M6 5L2.5 9 6 13M12 5l3.5 4-3.5 4", Edit::Wrap("`"))}
                 </div>
             </div>
             <textarea node_ref=area id=field.clone() name=field class="editor__input" rows="6"
-                maxlength="10000" placeholder="Write your answer…" aria-describedby=desc_id
+                maxlength="10000" placeholder=t.write_answer aria-describedby=desc_id
                 hidden=preview on:input=move |ev| text.set(event_target_value(&ev))></textarea>
             <div class="editor__preview markdown" hidden=move || !preview.get()
                 inner_html=move || if preview.get() { markdown::to_html(&text.get()) } else { String::new() }>
             </div>
-            <div class="editor__foot">"Markdown supported"</div>
+            <div class="editor__foot">{t.markdown_supported}</div>
         </div>
     }
 }
@@ -340,6 +327,7 @@ fn FilePicker(
     required: bool,
     max_size: u64,
 ) -> impl IntoView {
+    let t = texts();
     let input = NodeRef::<html::Input>::new();
     // browsers report the picked file as "C:\fakepath\name"
     let picked = RwSignal::new(None::<String>);
@@ -363,7 +351,7 @@ fn FilePicker(
             .get()
             .and_then(|n| n.rsplit_once('.').map(|(_, ext)| ext.to_uppercase()))
             .filter(|ext| (1..=4).contains(&ext.len()))
-            .unwrap_or_else(|| "FILE".into())
+            .unwrap_or_else(|| t.file_badge.into())
     };
 
     view! {
@@ -375,16 +363,16 @@ fn FilePicker(
                     stroke-width="2" aria-hidden="true">
                     <path d="M10 13V3.5M6 7.5l4-4 4 4M3.5 13v3.5h13V13"></path>
                 </svg>
-                <span>"Drag a file here or " <span class="upload__browse">"browse"</span></span>
-                <span class="question__hint">"Up to " {max_size >> 20} " MB"</span>
+                <span>{t.drop_file} <span class="upload__browse">{t.browse}</span></span>
+                <span class="question__hint">{(t.up_to_mb)(max_size >> 20)}</span>
             </div>
             <div class="upload__file" hidden=move || picked.get().is_none()>
                 <span class="upload__badge" aria-hidden="true">{badge}</span>
                 <span class="upload__info">
                     <span class="upload__name">{move || picked.get()}</span>
-                    <span class="question__hint">"Sent with your answers"</span>
+                    <span class="question__hint">{t.sent_with_answers}</span>
                 </span>
-                <button type="button" class="upload__remove" aria-label="Remove file" on:click=clear>
+                <button type="button" class="upload__remove" aria-label=t.remove_file on:click=clear>
                     <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor"
                         stroke-width="2" aria-hidden="true"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9"></path></svg>
                 </button>

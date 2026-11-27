@@ -2,7 +2,7 @@
 
 use super::access_key::AccessKey;
 use super::answer::{Answer, AnswerValue, ClientInfo, Response, ResponseId};
-use super::error::SurveyError;
+use super::error::{Invalid, SurveyError};
 use super::file::{Download, FileId, FileInfo};
 use super::number::Decimal;
 use super::service::SurveySummary;
@@ -51,7 +51,9 @@ impl SurveyStore {
     }
 
     fn file_store(&self) -> Result<&FileStore, SurveyError> {
-        self.files.as_ref().ok_or_else(SurveyError::uploads_off)
+        self.files
+            .as_ref()
+            .ok_or(SurveyError::Invalid(Invalid::UploadsOff))
     }
 
     /// Insert survey with all sections and questions in one transaction.
