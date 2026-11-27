@@ -6,6 +6,7 @@ use crate::ui::form::FormStatus;
 use crate::ui::lang_picker::texts;
 use crate::ui::markdown;
 use crate::ui::question::{Missing, Question, lacks_answer};
+use crate::ui::site::color_style;
 use leptos::html;
 use leptos::prelude::*;
 use leptos::server_fn::ServerFn;
@@ -247,10 +248,13 @@ fn SurveyForm(survey: SurveyView, paging: Paging, focus: bool) -> impl IntoView 
         .collect_view();
 
     let paged = paging != Paging::All;
+    let color = survey.color;
     let url = <SubmitSurvey as ServerFn>::url();
     view! {
         <Title text=survey.name.clone()/>
-        <form node_ref=form class="survey" class:survey--paged=paged method="post" action=url
+        <form node_ref=form class="survey" class:survey--paged=paged
+            class:survey--tinted=color.is_some() style=color.as_deref().map(color_style)
+            method="post" action=url
             enctype="multipart/form-data" on:submit=on_submit on:input=on_edit on:change=on_edit>
             <input type="hidden" name="key" value=survey.key/>
             {focus.then(|| view! { <input type="hidden" name="focus" value="1"/> })}

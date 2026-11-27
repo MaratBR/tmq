@@ -22,6 +22,8 @@ pub struct SurveyItem {
 pub struct SurveyDraft {
     pub name: String,
     pub description: String,
+    /// Own accent `#rrggbb`; `None` = the site's.
+    pub color: Option<String>,
     pub sections: Vec<SectionDraft>,
 }
 
@@ -135,6 +137,7 @@ pub async fn delete_survey(key: String) -> Result<(), ApiError> {
 #[cfg(feature = "ssr")]
 mod convert {
     use super::*;
+    use crate::backend::color::Color;
     use crate::backend::surveys::{
         AccessKey, ChoiceRules, Decimal, NewQuestion, NewSection, NewSurvey, NumberRules,
         QuestionKind, Survey, SurveyError, SurveyFlags,
@@ -194,10 +197,17 @@ mod convert {
                     questions,
                 });
             }
+            let color = match d.color {
+                None => None,
+                Some(c) => Some(Color::parse(&c).ok_or_else(|| {
+                    ApiError::Rejected(crate::api::language::texts().err_color.into()).reply()
+                })?),
+            };
             Ok(NewSurvey {
                 name: d.name,
                 description: d.description,
                 flags: SurveyFlags::empty(),
+                color,
                 password: None,
                 sections,
             })
@@ -209,6 +219,7 @@ mod convert {
             Self {
                 name: s.name,
                 description: s.description,
+                color: s.color.map(|c| c.to_string()),
                 sections: s
                     .sections
                     .into_iter()
@@ -253,6 +264,7 @@ mod convert {
             SurveyDraft {
                 name: "Poll".into(),
                 description: String::new(),
+                color: None,
                 sections: vec![SectionDraft {
                     description: String::new(),
                     questions: vec![QuestionDraft {
@@ -279,6 +291,23 @@ mod convert {
             assert_eq!(rules.min, None);
             assert_eq!(rules.max, Decimal::parse("2.5"));
             assert!(NewSurvey::try_from(draft(number("x", ""))).is_err());
+        }
+
+        #[test]
+        fn color_parses() {
+            let with = |c: &str| SurveyDraft {
+                color: Some(c.into()),
+                ..draft(KindDraft::Text)
+            };
+            assert_eq!(
+                NewSurvey::try_from(with("#A0B1C2")).unwrap().color,
+                Color::parse("#a0b1c2")
+            );
+            assert_eq!(
+                NewSurvey::try_from(draft(KindDraft::Text)).unwrap().color,
+                None
+            );
+            assert!(NewSurvey::try_from(with("red")).is_err());
         }
     }
 }

@@ -16,6 +16,7 @@ async fn main() {
         config::Config,
         db,
         files::FileStore,
+        page_cache,
         site::{SiteService, robots},
         surveys::{SurveyService, limits},
     };
@@ -71,6 +72,7 @@ async fn main() {
     bootstrap::run(&state).await;
 
     let site = state.site.clone();
+    let cache_state = state.clone();
     let robots_site = state.site.clone();
     let app = Router::new()
         .route(
@@ -95,6 +97,10 @@ async fn main() {
             },
         )
         .fallback(leptos_axum::file_and_error_handler(shell))
+        // survey pages: revalidated by ETag, 304 while unchanged
+        .layer(middleware::from_fn(move |req: Request, next: Next| {
+            page_cache::survey_page(cache_state.clone(), req, next)
+        }))
         // X-Robots-Tag: internal pages, or every page when the site hides from search
         .layer(middleware::from_fn(move |req: Request, next: Next| {
             let tag = robots::robots_tag(req.uri().path(), site.get().hide_from_search);

@@ -2,6 +2,7 @@
 
 use super::error::SiteError;
 use super::settings::{Counts, Settings, SiteName};
+use crate::backend::color::Color;
 use sqlx::SqlitePool;
 
 #[derive(Clone)]
@@ -24,8 +25,15 @@ impl SiteStore {
     }
 
     pub async fn settings(&self) -> Result<Settings, SiteError> {
-        let (site_name, allow_sign_up, hide_from_search): (String, bool, bool) = sqlx::query_as(
-            "SELECT site_name, allow_sign_up, hide_from_search FROM site_settings WHERE id = 1",
+        let (site_name, allow_sign_up, hide_from_search, primary_color, survey_colors): (
+            String,
+            bool,
+            bool,
+            i64,
+            bool,
+        ) = sqlx::query_as(
+            "SELECT site_name, allow_sign_up, hide_from_search, primary_color, survey_colors
+             FROM site_settings WHERE id = 1",
         )
         .fetch_one(&self.pool)
         .await?;
@@ -33,17 +41,22 @@ impl SiteStore {
             site_name: SiteName::from_trusted(site_name),
             allow_sign_up,
             hide_from_search,
+            primary_color: Color::from_db(primary_color).unwrap_or(Color::DEFAULT_PRIMARY),
+            survey_colors,
         })
     }
 
     pub async fn save_settings(&self, s: &Settings) -> Result<(), SiteError> {
         sqlx::query(
-            "UPDATE site_settings SET site_name = ?, allow_sign_up = ?, hide_from_search = ?
+            "UPDATE site_settings SET site_name = ?, allow_sign_up = ?, hide_from_search = ?,
+                    primary_color = ?, survey_colors = ?
              WHERE id = 1",
         )
         .bind(s.site_name.as_str())
         .bind(s.allow_sign_up)
         .bind(s.hide_from_search)
+        .bind(s.primary_color.to_db())
+        .bind(s.survey_colors)
         .execute(&self.pool)
         .await?;
         Ok(())

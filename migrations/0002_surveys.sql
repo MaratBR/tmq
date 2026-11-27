@@ -4,6 +4,10 @@
 -- flags: u32 bit set, see SurveyFlags (bit 0 save ip, bit 1 save user agent,
 --   bit 2 warn on double submit)
 -- access_key: random 63-bit int, shown as base62 in share links
+-- color: accent as 0xRRGGBB, NULL = the site's (shown only while the site
+--   allows survey colors)
+-- updated_at: unix ms of the last content change (create or edit); the survey
+--   page's HTTP cache validator
 CREATE TABLE surveys (
     id            INTEGER PRIMARY KEY,
     access_key    INTEGER NOT NULL UNIQUE,
@@ -11,8 +15,10 @@ CREATE TABLE surveys (
     name          TEXT    NOT NULL,
     description   TEXT    NOT NULL DEFAULT '',
     flags         INTEGER NOT NULL DEFAULT 0,
+    color         INTEGER,
     password_hash TEXT,
-    created_at    INTEGER NOT NULL DEFAULT (unixepoch())
+    created_at    INTEGER NOT NULL DEFAULT (unixepoch()),
+    updated_at    INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
 ) STRICT;
 CREATE INDEX surveys_created_by ON surveys(created_by);
 

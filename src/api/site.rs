@@ -11,6 +11,10 @@ use serde::{Deserialize, Serialize};
 pub struct SiteView {
     pub name: String,
     pub allow_sign_up: bool,
+    /// Interface accent, `#rrggbb`.
+    pub primary_color: String,
+    /// Surveys may show their own color.
+    pub survey_colors: bool,
 }
 
 #[cfg(feature = "ssr")]
@@ -19,6 +23,8 @@ impl From<crate::backend::site::Settings> for SiteView {
         Self {
             name: s.site_name.to_string(),
             allow_sign_up: s.allow_sign_up,
+            primary_color: s.primary_color.to_string(),
+            survey_colors: s.survey_colors,
         }
     }
 }
@@ -28,9 +34,16 @@ pub async fn site_info() -> Result<SiteView, ApiError> {
     Ok(session::state()?.site.get().into())
 }
 
-/// Site name for the page being rendered. Without app state (route listing) the default.
+/// Site name and color for the page being rendered. Without app state (route listing)
+/// the defaults.
 #[cfg(feature = "ssr")]
-pub fn site_name() -> String {
-    use_context::<crate::backend::AppState>()
-        .map_or_else(|| "tmq".into(), |s| s.site.get().site_name.to_string())
+pub fn page_site() -> (String, String) {
+    use crate::backend::color::Color;
+    use_context::<crate::backend::AppState>().map_or_else(
+        || ("tmq".into(), Color::DEFAULT_PRIMARY.to_string()),
+        |s| {
+            let s = s.site.get();
+            (s.site_name.to_string(), s.primary_color.to_string())
+        },
+    )
 }

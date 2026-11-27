@@ -114,11 +114,17 @@ impl SurveyService {
         Ok((survey, responses))
     }
 
+    /// When the survey's content last changed (unix ms), or `None` if there is no such
+    /// survey. Cheap: one indexed row. For HTTP cache validators.
+    pub async fn updated_at(&self, key: AccessKey) -> Result<Option<i64>, SurveyError> {
+        self.store.updated_at(key).await
+    }
+
     pub async fn list_owned(&self, owner: UserId) -> Result<Vec<SurveySummary>, SurveyError> {
         self.store.list_by_owner(owner).await
     }
 
-    /// Replace name, description, sections and questions. Flags and password
+    /// Replace name, description, color, sections and questions. Flags and password
     /// stay as they are: `new.flags` and `new.password` are ignored. Refused
     /// with `HasResponses` once anyone answered. Others get `NotFound`.
     pub async fn update(
@@ -191,6 +197,7 @@ impl SurveyService {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backend::color::Color;
     use crate::backend::files::{TestDir, test_store};
     use crate::backend::surveys::survey::tests::{choice, new_survey, number, question, upload};
     use crate::backend::surveys::{
@@ -594,17 +601,26 @@ mod tests {
         ]);
         edit.name = " Renamed ".into();
         edit.description = "new intro".into();
+        edit.color = Color::parse("#112233");
         edit.sections.push(NewSection {
             description: "more".into(),
             questions: vec![question(number(0, None, Some("9")), false)],
         });
+        let created_at = svc.updated_at(s.access_key).await.unwrap().unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         svc.update(owner, s.access_key, edit).await.unwrap();
+        assert!(svc.updated_at(s.access_key).await.unwrap().unwrap() > created_at);
+        assert_eq!(
+            svc.updated_at(AccessKey::from_db(12345)).await.unwrap(),
+            None
+        );
 
         let (loaded, responses) = svc.for_editing(owner, s.access_key).await.unwrap();
         assert_eq!(responses, 0);
         assert_eq!(loaded.id, s.id);
         assert_eq!(loaded.name, "Renamed");
         assert_eq!(loaded.description, "new intro");
+        assert_eq!(loaded.color, Color::parse("#112233"));
         // kept as they were
         assert!(loaded.has_password());
         assert_eq!(loaded.flags, SurveyFlags::WARN_DOUBLE_SUBMIT);

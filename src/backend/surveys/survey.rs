@@ -3,6 +3,7 @@ use super::answer::{Answer, AnswerValue};
 use super::error::{AnswerProblem, Invalid, QuestionProblem, SurveyError};
 use super::number::Decimal;
 use crate::backend::accounts::UserId;
+use crate::backend::color::Color;
 use std::collections::HashMap;
 use std::ops::BitOr;
 
@@ -280,6 +281,8 @@ pub struct Survey {
     /// Markdown.
     pub description: String,
     pub flags: SurveyFlags,
+    /// Own accent; `None` = the site's.
+    pub color: Option<Color>,
     pub created_at: i64,
     pub sections: Vec<Section>,
     pub(super) password_hash: Option<String>,
@@ -353,6 +356,8 @@ pub struct NewSurvey {
     pub name: String,
     pub description: String,
     pub flags: SurveyFlags,
+    /// Own accent; `None` = the site's.
+    pub color: Option<Color>,
     /// Plaintext; hashed before storing.
     pub password: Option<String>,
     pub sections: Vec<NewSection>,
@@ -467,6 +472,7 @@ pub(super) mod tests {
             name: " Poll ".into(),
             description: "**hi**".into(),
             flags: SurveyFlags::empty(),
+            color: None,
             password: None,
             sections: vec![NewSection {
                 description: String::new(),
@@ -497,6 +503,7 @@ pub(super) mod tests {
             name: new.name,
             description: new.description,
             flags: new.flags,
+            color: None,
             created_at: 0,
             sections: vec![Section {
                 id: SectionId(1),

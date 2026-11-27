@@ -17,6 +17,8 @@ pub struct SurveyView {
     pub sections: Vec<SectionView>,
     /// Warn a browser that already sent answers (remembered by the ui) before it sends again.
     pub warn_double_submit: bool,
+    /// Own accent `#rrggbb`, while the site allows survey colors; `None` = the site's.
+    pub color: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -73,7 +75,12 @@ pub enum KindView {
 pub async fn get_survey(key: String) -> Result<SurveyView, ApiError> {
     let state = session::state()?;
     let survey = state.surveys.open(convert::key(&key)?, None).await?;
-    Ok(survey.into())
+    let own_color = state.site.get().survey_colors;
+    let mut view = SurveyView::from(survey);
+    if !own_color {
+        view.color = None;
+    }
+    Ok(view)
 }
 
 /// Fields: `key`, optional `focus` (`1` keeps focus mode), then one per answer named by
@@ -241,6 +248,7 @@ mod convert {
                     })
                     .collect(),
                 warn_double_submit: s.flags.contains(SurveyFlags::WARN_DOUBLE_SUBMIT),
+                color: s.color.map(|c| c.to_string()),
             }
         }
     }

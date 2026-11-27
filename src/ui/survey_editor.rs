@@ -4,9 +4,11 @@
 use crate::api::editor::{
     DeleteSurvey, KindDraft, QuestionDraft, SectionDraft, SurveyDraft, create_survey, save_survey,
 };
+use crate::api::site::site_info;
 use crate::i18n::Texts;
 use crate::ui::form::FormStatus;
 use crate::ui::lang_picker::texts;
+use crate::ui::site::use_site;
 use leptos::prelude::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -15,6 +17,7 @@ pub fn blank_draft() -> SurveyDraft {
     SurveyDraft {
         name: String::new(),
         description: String::new(),
+        color: None,
         sections: vec![blank_section()],
     }
 }
@@ -39,6 +42,7 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
     let locked = responses > 0;
     let name = RwSignal::new(draft.name);
     let description = RwSignal::new(draft.description);
+    let color = RwSignal::new(draft.color);
     let sections = RwSignal::new(
         draft
             .sections
@@ -62,6 +66,7 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
         let draft = SurveyDraft {
             name: name.get_untracked(),
             description: description.get_untracked(),
+            color: color.get_untracked(),
             sections: sections
                 .get_untracked()
                 .iter()
@@ -88,6 +93,7 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
                         bind:value=description></textarea>
                     <span class="field__hint">{t.markdown_supported}</span>
                 </label>
+                <ColorField color/>
             </div>
             <For each=move || sections.get() key=|s| s.id let:section>
                 <SectionEditor section sections/>
@@ -102,6 +108,54 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
             </footer>
         </form>
         {key.map(|key| view! { <DangerZone key/> })}
+    }
+}
+
+/// Own survey color: a switch, then the picker. Shown only while the site allows
+/// survey colors; otherwise the stored color is kept as it is.
+#[component]
+fn ColorField(color: RwSignal<Option<String>>) -> impl IntoView {
+    let t = texts();
+    let site = Resource::new(|| (), |_| site_info());
+    // the picker remembers its value while the switch is off
+    let picked = RwSignal::new(
+        color
+            .get_untracked()
+            .unwrap_or_else(|| use_site().primary_color.get_untracked()),
+    );
+    let own = move || color.with(Option::is_some);
+    let toggle = move |ev| {
+        color.set(event_target_checked(&ev).then(|| picked.get_untracked()));
+    };
+    let pick = move |ev| {
+        let value = event_target_value(&ev);
+        picked.set(value.clone());
+        color.set(Some(value));
+    };
+    view! {
+        <Suspense fallback=|| ()>
+            {move || Suspend::new(async move {
+                let allowed = site.await.is_ok_and(|s| s.survey_colors);
+                allowed.then(|| view! {
+                    <div class="builder__row">
+                        <label class="switch builder__grow">
+                            <input class="switch__input" type="checkbox" role="switch"
+                                prop:checked=own on:change=toggle/>
+                            <span class="switch__track" aria-hidden="true"></span>
+                            <span class="switch__text">
+                                {t.survey_own_color}
+                                <span class="field__hint">{t.survey_own_color_hint}</span>
+                            </span>
+                        </label>
+                        <label class="field" hidden=move || !own()>
+                            <span class="field__label">{t.survey_color}</span>
+                            <input class="color-input" type="color"
+                                prop:value=move || picked.get() on:input=pick/>
+                        </label>
+                    </div>
+                })
+            })}
+        </Suspense>
     }
 }
 

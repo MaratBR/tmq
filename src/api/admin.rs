@@ -22,6 +22,9 @@ pub struct SettingsView {
     pub site_name: String,
     pub allow_sign_up: bool,
     pub hide_from_search: bool,
+    /// `#rrggbb`.
+    pub primary_color: String,
+    pub survey_colors: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -69,6 +72,8 @@ pub async fn admin_overview() -> Result<AdminView, ApiError> {
             site_name: settings.site_name.to_string(),
             allow_sign_up: settings.allow_sign_up,
             hide_from_search: settings.hide_from_search,
+            primary_color: settings.primary_color.to_string(),
+            survey_colors: settings.survey_colors,
         },
         users,
     })
@@ -80,6 +85,8 @@ pub async fn save_settings(
     site_name: String,
     allow_sign_up: Option<String>,
     hide_from_search: Option<String>,
+    primary_color: String,
+    survey_colors: Option<String>,
 ) -> Result<SiteView, ApiError> {
     use crate::backend::site::NewSettings;
     let state = session::state()?;
@@ -88,6 +95,8 @@ pub async fn save_settings(
         site_name,
         allow_sign_up: allow_sign_up.is_some(),
         hide_from_search: hide_from_search.is_some(),
+        primary_color,
+        survey_colors: survey_colors.is_some(),
     };
     Ok(state.site.update(&admin, new).await?.into())
 }

@@ -11,6 +11,7 @@ use super::survey::{
     SectionId, Survey, SurveyFlags, SurveyId, limits,
 };
 use crate::backend::accounts::UserId;
+use crate::backend::color::Color;
 use crate::backend::files::{FileKey, FileStore};
 use sqlx::{Row, SqlitePool};
 use std::collections::HashMap;
@@ -25,7 +26,17 @@ pub(super) struct SurveyStore {
     files: Option<FileStore>,
 }
 
-type SurveyRow = (i64, i64, i64, String, String, i64, i64, Option<String>);
+type SurveyRow = (
+    i64,
+    i64,
+    i64,
+    String,
+    String,
+    i64,
+    Option<i64>,
+    i64,
+    Option<String>,
+);
 type QuestionRow = (
     i64,
     i64,
@@ -75,14 +86,16 @@ impl SurveyStore {
                 None => AccessKey::generate()?,
             };
             let res: Result<(i64, i64), _> = sqlx::query_as(
-                "INSERT INTO surveys (access_key, created_by, name, description, flags, password_hash)
-                 VALUES (?, ?, ?, ?, ?, ?) RETURNING id, created_at",
+                "INSERT INTO surveys (access_key, created_by, name, description, flags, color,
+                                      password_hash)
+                 VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id, created_at",
             )
             .bind(key.to_db())
             .bind(owner.0)
             .bind(&new.name)
             .bind(&new.description)
             .bind(i64::from(new.flags.bits()))
+            .bind(new.color.map(Color::to_db))
             .bind(&password_hash)
             .fetch_one(&mut *tx)
             .await;
@@ -107,6 +120,7 @@ impl SurveyStore {
             name: new.name,
             description: new.description,
             flags: new.flags,
+            color: new.color,
             created_at,
             sections,
             password_hash,
@@ -116,13 +130,15 @@ impl SurveyStore {
     /// Full survey tree, or `None`.
     pub async fn by_key(&self, key: AccessKey) -> Result<Option<Survey>, SurveyError> {
         let row: Option<SurveyRow> = sqlx::query_as(
-            "SELECT id, access_key, created_by, name, description, flags, created_at, password_hash
+            "SELECT id, access_key, created_by, name, description, flags, color, created_at,
+                    password_hash
              FROM surveys WHERE access_key = ?",
         )
         .bind(key.to_db())
         .fetch_optional(&self.pool)
         .await?;
-        let Some((id, key, owner, name, description, flags, created_at, password_hash)) = row
+        let Some((id, key, owner, name, description, flags, color, created_at, password_hash)) =
+            row
         else {
             return Ok(None);
         };
@@ -185,6 +201,7 @@ impl SurveyStore {
             name,
             description,
             flags: SurveyFlags::from_db(flags),
+            color: color.and_then(Color::from_db),
             created_at,
             sections,
             password_hash,
@@ -247,12 +264,17 @@ impl SurveyStore {
         // Update first: as the first write it locks the db, so no response
         // can arrive between the check and the replace.
         let mut tx = self.pool.begin().await?;
-        sqlx::query("UPDATE surveys SET name = ?, description = ? WHERE id = ?")
-            .bind(&new.name)
-            .bind(&new.description)
-            .bind(id.0)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "UPDATE surveys SET name = ?, description = ?, color = ?,
+                    updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+             WHERE id = ?",
+        )
+        .bind(&new.name)
+        .bind(&new.description)
+        .bind(new.color.map(Color::to_db))
+        .bind(id.0)
+        .execute(&mut *tx)
+        .await?;
         let answered: bool =
             sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM responses WHERE survey_id = ?)")
                 .bind(id.0)
@@ -269,6 +291,16 @@ impl SurveyStore {
         insert_sections(&mut tx, id, new.sections).await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    /// Unix ms of the last content change, or `None` if no such survey.
+    pub async fn updated_at(&self, key: AccessKey) -> Result<Option<i64>, SurveyError> {
+        Ok(
+            sqlx::query_scalar("SELECT updated_at FROM surveys WHERE access_key = ?")
+                .bind(key.to_db())
+                .fetch_optional(&self.pool)
+                .await?,
+        )
     }
 
     pub async fn response_count(&self, id: SurveyId) -> Result<u64, SurveyError> {

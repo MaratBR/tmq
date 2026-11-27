@@ -234,6 +234,10 @@ pub struct Texts {
     pub allow_sign_up_hint: &'static str,
     pub hide_from_search: &'static str,
     pub hide_from_search_hint: &'static str,
+    pub primary_color: &'static str,
+    pub primary_color_hint: &'static str,
+    pub survey_colors: &'static str,
+    pub survey_colors_hint: &'static str,
     pub save_settings: &'static str,
     pub settings_saved: &'static str,
     pub role_admin: &'static str,
@@ -248,6 +252,7 @@ pub struct Texts {
     pub signed_in_after: &'static str,
     /// Maximum length.
     pub err_site_name: fn(usize) -> String,
+    pub err_color: &'static str,
     pub err_demote_self: &'static str,
     pub err_last_admin: &'static str,
 
@@ -264,6 +269,10 @@ pub struct Texts {
     pub open_survey: &'static str,
     pub survey_name: &'static str,
     pub survey_description: &'static str,
+    /// Switch: the survey has a color of its own.
+    pub survey_own_color: &'static str,
+    pub survey_own_color_hint: &'static str,
+    pub survey_color: &'static str,
     /// Section number.
     pub section_n: fn(usize) -> String,
     pub section_intro: &'static str,
