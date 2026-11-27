@@ -28,11 +28,54 @@ Ship `target/release/tmq` plus the `target/site` dir. Migrations run on start.
 | `LEPTOS_SITE_ADDR` | `127.0.0.1:4040` | Use `0.0.0.0:4040` to listen on all hosts. |
 | `LEPTOS_SITE_ROOT` | `target/site` | Static assets dir. |
 | `COOKIE_SECURE` | `true` | Set `false` only for plain-http deploys on a trusted network. |
+| `TMQ_CONFIG` | `tmq.toml` | Config file. Optional unless this var is set. |
+
+## Config file (`tmq.toml`)
+
+All sections optional.
+
+```toml
+# File uploads. Without it, surveys can't have file questions.
+# Stub store: one file per upload in this local dir.
+[files]
+dir = ".data/files"
+```
+
+The repo's `tmq.toml` turns uploads on for dev (`.data/` is gitignored).
 
 ## Layout
 
-- `src/main.rs` – server boot, db, routes
-- `src/auth.rs` – sign up / in / out server fns, cookie sessions
-- `src/app.rs` – UI
-- `style/main.css` – styles (BEM)
-- `migrations/` – sql schema
+Light DDD on the backend: one module per bounded context.
+
+```
+src/
+  main.rs              server boot
+  backend/             server only
+    config.rs          tmq.toml
+    db.rs              connect + migrate
+    crypto.rs          argon2id hashing, randomness (shared)
+    files.rs           blob store for uploads (local dir stub)
+    accounts/          context: users, passwords, sessions
+      user.rs          domain: Username, Password, User
+      session.rs       domain: SessionToken
+      service.rs       use cases (register, sign in, change pw, delete…)
+      store.rs         sqlite persistence
+    surveys/           context: surveys, sections, questions, responses
+      survey.rs        domain: Survey aggregate, flags, question kinds, limits
+      answer.rs        domain: Answer, Response, ClientInfo
+      number.rs        domain: Decimal (exact number answers)
+      file.rs          domain: Upload, FileInfo, Download
+      access_key.rs    random public id, base62 in links
+      service.rs       use cases (create, open, submit, responses…)
+      store.rs         sqlite persistence
+  api/                 server fns: ui <-> backend boundary, typed ApiError
+  ui/                  Leptos pages and components
+style/main.css         BEM styles
+migrations/            sql schema
+```
+
+## Test
+
+```sh
+cargo test --features ssr
+```
