@@ -2,10 +2,12 @@
 //! Compiled on both sides; bodies run on the server only.
 
 pub mod account;
+pub mod appearance;
 pub mod auth;
 mod error;
 #[cfg(feature = "ssr")]
 mod session;
+pub mod survey;
 
 pub use error::ApiError;
 

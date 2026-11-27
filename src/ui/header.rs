@@ -1,4 +1,5 @@
 use super::auth::use_auth;
+use super::mode_switch::ModeSwitch;
 use leptos::prelude::*;
 
 #[component]
@@ -24,6 +25,7 @@ pub fn Header() -> impl IntoView {
                         }
                     })}
                 </Transition>
+                <ModeSwitch/>
             </nav>
         </header>
     }

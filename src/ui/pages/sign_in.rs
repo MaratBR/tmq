@@ -6,17 +6,17 @@ use leptos::prelude::*;
 pub fn SignInPage() -> impl IntoView {
     let action = use_auth().sign_in;
     view! {
-        <section class="auth">
+        <section class="auth card">
             <h1 class="auth__title">"Sign in"</h1>
             <ActionForm action attr:class="form">
                 <label class="field">
                     <span class="field__label">"Username"</span>
-                    <input class="field__input" type="text" name="username"
+                    <input class="textbox" type="text" name="username"
                         autocomplete="username" required/>
                 </label>
                 <label class="field">
                     <span class="field__label">"Password"</span>
-                    <input class="field__input" type="password" name="password"
+                    <input class="textbox" type="password" name="password"
                         autocomplete="current-password" required/>
                 </label>
                 <FormStatus result=action.value()/>

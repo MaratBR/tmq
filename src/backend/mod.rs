@@ -4,6 +4,7 @@ pub mod accounts;
 pub mod config;
 pub mod crypto;
 pub mod db;
+pub mod dev;
 pub mod files;
 pub mod surveys;
 

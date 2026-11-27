@@ -10,6 +10,9 @@ pub enum ApiError {
     Rejected(String),
     #[error("Sign in to continue.")]
     Unauthorized,
+    /// Missing, or not visible to the caller.
+    #[error("{0}")]
+    NotFound(String),
     /// Details are logged on the server, never sent.
     #[error("Something went wrong. Try again.")]
     Internal,
@@ -39,6 +42,7 @@ impl ApiError {
         let status = match self {
             Self::Rejected(_) => StatusCode::BAD_REQUEST,
             Self::Unauthorized => StatusCode::UNAUTHORIZED,
+            Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::Internal | Self::Transport(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         if let Some(res) = leptos::prelude::use_context::<leptos_axum::ResponseOptions>() {
@@ -56,6 +60,19 @@ impl From<crate::backend::accounts::AccountError> for ApiError {
             E::Internal(msg) => Self::internal(msg),
             // user vanished mid-request (e.g. deleted in another tab)
             E::NotFound => Self::Unauthorized,
+            other => Self::Rejected(other.to_string()),
+        }
+        .reply()
+    }
+}
+
+#[cfg(feature = "ssr")]
+impl From<crate::backend::surveys::SurveyError> for ApiError {
+    fn from(e: crate::backend::surveys::SurveyError) -> Self {
+        use crate::backend::surveys::SurveyError as E;
+        match e {
+            E::Internal(msg) => Self::internal(msg),
+            E::NotFound => Self::NotFound(e.to_string()),
             other => Self::Rejected(other.to_string()),
         }
         .reply()

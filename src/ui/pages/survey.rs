@@ -1,0 +1,82 @@
+use crate::api::survey::{SubmitSurvey, SurveyView, get_survey, submit_survey};
+use crate::ui::form::FormStatus;
+use crate::ui::markdown;
+use crate::ui::question::Question;
+use leptos::html;
+use leptos::prelude::*;
+use leptos::server_fn::ServerFn;
+use leptos::web_sys::FormData;
+use leptos_meta::Title;
+use leptos_router::hooks::use_params_map;
+
+#[component]
+pub fn SurveyPage() -> impl IntoView {
+    let params = use_params_map();
+    let survey = Resource::new(
+        move || params.read().get("key").unwrap_or_default(),
+        get_survey,
+    );
+    view! {
+        <Transition fallback=|| ()>
+            {move || Suspend::new(async move {
+                match survey.await {
+                    Ok(survey) => view! { <SurveyForm survey/> }.into_any(),
+                    Err(e) => view! { <p class="page__empty">{e.to_string()}</p> }.into_any(),
+                }
+            })}
+        </Transition>
+    }
+}
+
+/// Posts multipart to the server fn: natively before hydration, from FormData after.
+#[component]
+fn SurveyForm(survey: SurveyView) -> impl IntoView {
+    let action = Action::new_local(|data: &FormData| submit_survey(data.clone().into()));
+    let form = NodeRef::<html::Form>::new();
+    let on_submit = move |ev: leptos::ev::SubmitEvent| {
+        ev.prevent_default();
+        let Some(data) = form.get().and_then(|f| FormData::new_with_form(&f).ok()) else {
+            return;
+        };
+        action.dispatch_local(data);
+    };
+    let sections = survey
+        .sections
+        .into_iter()
+        .enumerate()
+        .map(|(i, section)| {
+            view! {
+                <section class="survey__section">
+                    <div class="survey__section-head">
+                        <span class="survey__number" aria-hidden="true">{i + 1}</span>
+                        <div class="survey__section-intro markdown"
+                            inner_html=markdown::to_html(&section.description)></div>
+                    </div>
+                    {section.questions.into_iter().map(|question| view! { <Question question/> }).collect_view()}
+                </section>
+            }
+        })
+        .collect_view();
+
+    let url = <SubmitSurvey as ServerFn>::url();
+    view! {
+        <Title text=survey.name.clone()/>
+        <form node_ref=form class="survey" method="post" action=url
+            enctype="multipart/form-data" on:submit=on_submit>
+            <input type="hidden" name="key" value=survey.key/>
+            <header class="survey__intro card card--intro">
+                <h1 class="survey__title">{survey.name}</h1>
+                <div class="survey__description markdown"
+                    inner_html=markdown::to_html(&survey.description)></div>
+                <p class="survey__note">"All questions are required unless marked optional."</p>
+            </header>
+            {sections}
+            <footer class="survey__footer">
+                <FormStatus result=action.value()/>
+                <button type="submit" class="button button--primary"
+                    disabled=move || action.pending().get()>"Submit"</button>
+                <p class="survey__note">"Never submit passwords through this form."</p>
+            </footer>
+        </form>
+    }
+}

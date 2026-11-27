@@ -55,18 +55,23 @@ impl SurveyStore {
     }
 
     /// Insert survey with all sections and questions in one transaction.
+    /// `key`: fixed link, else a random one.
     pub async fn insert(
         &self,
         owner: UserId,
         new: NewSurvey,
         password_hash: Option<String>,
+        fixed_key: Option<AccessKey>,
     ) -> Result<Survey, SurveyError> {
         let mut tx = self.pool.begin().await?;
 
         // access_key collision is ~impossible; retry a few times anyway
         let mut attempt = 0;
         let (id, access_key, created_at) = loop {
-            let key = AccessKey::generate()?;
+            let key = match fixed_key {
+                Some(key) => key,
+                None => AccessKey::generate()?,
+            };
             let res: Result<(i64, i64), _> = sqlx::query_as(
                 "INSERT INTO surveys (access_key, created_by, name, description, flags, password_hash)
                  VALUES (?, ?, ?, ?, ?, ?) RETURNING id, created_at",
@@ -81,7 +86,9 @@ impl SurveyStore {
             .await;
             match res {
                 Ok((id, created_at)) => break (SurveyId(id), key, created_at),
-                Err(sqlx::Error::Database(e)) if e.is_unique_violation() && attempt < 3 => {
+                Err(sqlx::Error::Database(e))
+                    if e.is_unique_violation() && fixed_key.is_none() && attempt < 3 =>
+                {
                     attempt += 1
                 }
                 Err(e) => return Err(e.into()),

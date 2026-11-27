@@ -5,7 +5,7 @@ use leptos::prelude::*;
 pub fn HomePage() -> impl IntoView {
     let auth = use_auth();
     view! {
-        <section class="home">
+        <section class="home card card--intro">
             <h1 class="home__title">"Ask people questions."</h1>
             <Transition fallback=|| ()>
                 {move || Suspend::new(async move {

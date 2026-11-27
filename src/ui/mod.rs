@@ -3,7 +3,10 @@
 mod auth;
 mod form;
 mod header;
+mod markdown;
+mod mode_switch;
 mod pages;
+mod question;
 
 use auth::Auth;
 use header::Header;
@@ -11,7 +14,7 @@ use leptos::prelude::*;
 use leptos_meta::{MetaTags, Stylesheet, Title, provide_meta_context};
 use leptos_router::components::{Route, Router, Routes};
 use leptos_router::path;
-use pages::{AccountPage, HomePage, SignInPage, SignUpPage};
+use pages::{AccountPage, HomePage, SignInPage, SignUpPage, SurveyDonePage, SurveyPage};
 
 pub fn shell(options: LeptosOptions) -> impl IntoView {
     view! {
@@ -48,6 +51,8 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("sign-in") view=SignInPage/>
                     <Route path=path!("sign-up") view=SignUpPage/>
                     <Route path=path!("account") view=AccountPage/>
+                    <Route path=path!("s/:key") view=SurveyPage/>
+                    <Route path=path!("s/:key/done") view=SurveyDonePage/>
                 </Routes>
             </main>
         </Router>

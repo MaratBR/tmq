@@ -1,34 +1,41 @@
-//! Request plumbing: app state and the session cookie.
+//! Request plumbing: app state and cookies.
 
 use super::ApiError;
 use crate::backend::AppState;
 use crate::backend::accounts::{SESSION_TTL_SECS, SessionToken, User};
-use axum::http::{HeaderMap, HeaderValue, header};
+use axum::http::{HeaderValue, header, request::Parts};
 use cookie::{Cookie, SameSite};
 use leptos::prelude::*;
 
-const COOKIE_NAME: &str = "tmq_session";
+const SESSION_COOKIE: &str = "tmq_session";
 
 pub fn state() -> Result<AppState, ApiError> {
     use_context::<AppState>().ok_or_else(|| ApiError::internal("AppState missing from context"))
 }
 
-pub async fn token() -> Result<Option<SessionToken>, ApiError> {
-    let headers: HeaderMap = leptos_axum::extract().await.map_err(ApiError::internal)?;
-    Ok(headers
+/// Value of cookie `name` on the current request.
+pub fn cookie(name: &str) -> Result<Option<String>, ApiError> {
+    let parts = use_context::<Parts>()
+        .ok_or_else(|| ApiError::internal("request Parts missing from context"))?;
+    Ok(parts
+        .headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(Cookie::split_parse)
         .filter_map(Result::ok)
-        .find(|c| c.name() == COOKIE_NAME)
-        .map(|c| SessionToken::from_cookie(c.value().to_owned())))
+        .find(|c| c.name() == name)
+        .map(|c| c.value().to_owned()))
+}
+
+pub fn token() -> Result<Option<SessionToken>, ApiError> {
+    Ok(cookie(SESSION_COOKIE)?.map(SessionToken::from_cookie))
 }
 
 /// Signed-in user and their session, or `Unauthorized`.
 pub async fn require_user(state: &AppState) -> Result<(User, SessionToken), ApiError> {
     let unauthorized = || ApiError::Unauthorized.reply();
-    let token = token().await?.ok_or_else(unauthorized)?;
+    let token = token()?.ok_or_else(unauthorized)?;
     let user = state
         .accounts
         .authenticate(&token)
@@ -38,15 +45,25 @@ pub async fn require_user(state: &AppState) -> Result<(User, SessionToken), ApiE
 }
 
 pub fn set_cookie(state: &AppState, token: &SessionToken) -> Result<(), ApiError> {
-    write_cookie(state, token.as_str().to_owned(), SESSION_TTL_SECS)
+    write_cookie(
+        state,
+        SESSION_COOKIE,
+        token.as_str().to_owned(),
+        SESSION_TTL_SECS,
+    )
 }
 
 pub fn clear_cookie(state: &AppState) -> Result<(), ApiError> {
-    write_cookie(state, String::new(), 0)
+    write_cookie(state, SESSION_COOKIE, String::new(), 0)
 }
 
-fn write_cookie(state: &AppState, value: String, max_age_secs: i64) -> Result<(), ApiError> {
-    let cookie = Cookie::build((COOKIE_NAME, value))
+pub fn write_cookie(
+    state: &AppState,
+    name: &'static str,
+    value: String,
+    max_age_secs: i64,
+) -> Result<(), ApiError> {
+    let cookie = Cookie::build((name, value))
         .path("/")
         .http_only(true)
         .same_site(SameSite::Lax)

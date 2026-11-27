@@ -39,6 +39,25 @@ impl SurveyService {
     }
 
     pub async fn create(&self, owner: UserId, new: NewSurvey) -> Result<Survey, SurveyError> {
+        self.create_at(owner, new, None).await
+    }
+
+    /// Like `create`, at a fixed link. For seeding dev data.
+    pub async fn create_with_key(
+        &self,
+        owner: UserId,
+        new: NewSurvey,
+        key: AccessKey,
+    ) -> Result<Survey, SurveyError> {
+        self.create_at(owner, new, Some(key)).await
+    }
+
+    async fn create_at(
+        &self,
+        owner: UserId,
+        new: NewSurvey,
+        key: Option<AccessKey>,
+    ) -> Result<Survey, SurveyError> {
         let mut new = new.validate()?;
         if new.has_file_questions() && !self.uploads_enabled() {
             return Err(SurveyError::uploads_off());
@@ -47,7 +66,7 @@ impl SurveyService {
             Some(pw) => Some(crypto::hash_secret(pw).await?),
             None => None,
         };
-        self.store.insert(owner, new, password_hash).await
+        self.store.insert(owner, new, password_hash, key).await
     }
 
     /// Survey as seen by anyone with the link. Check `has_password`

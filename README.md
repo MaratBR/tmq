@@ -2,7 +2,7 @@
 
 Self-hosted survey site. Make surveys, share them, read answers.
 
-Rust end to end: [Leptos](https://leptos.dev) (SSR + hydration) on [Axum](https://github.com/tokio-rs/axum), SQLite via [sqlx](https://github.com/launchbadge/sqlx). Plain CSS with BEM.
+Rust end to end: [Leptos](https://leptos.dev) (SSR + hydration) on [Axum](https://github.com/tokio-rs/axum), SQLite via [sqlx](https://github.com/launchbadge/sqlx). Plain CSS with BEM, themed (default theme: Blocky, light and dark).
 
 ## Dev
 
@@ -30,6 +30,9 @@ Ship `target/release/tmq` plus the `target/site` dir. Migrations run on start.
 | `COOKIE_SECURE` | `true` | Set `false` only for plain-http deploys on a trusted network. |
 | `TMQ_CONFIG` | `tmq.toml` | Config file. Optional unless this var is set. |
 
+In dev (`cargo leptos watch`) the server seeds a sample survey with every question kind at
+`/s/0`, owned by user `dev` (password `dev-password`).
+
 ## Config file (`tmq.toml`)
 
 All sections optional.
@@ -54,6 +57,7 @@ src/
     config.rs          tmq.toml
     db.rs              connect + migrate
     crypto.rs          argon2id hashing, randomness (shared)
+    dev.rs             dev seed: sample survey at /s/0
     files.rs           blob store for uploads (local dir stub)
     accounts/          context: users, passwords, sessions
       user.rs          domain: Username, Password, User
@@ -69,8 +73,12 @@ src/
       service.rs       use cases (create, open, submit, responses…)
       store.rs         sqlite persistence
   api/                 server fns: ui <-> backend boundary, typed ApiError
+    appearance.rs      light/dark choice (cookie)
+    survey.rs          answer a survey: load, submit (multipart)
   ui/                  Leptos pages and components
-style/main.css         BEM styles
+    question.rs        survey question controls
+    markdown.rs        safe Markdown rendering
+style/main.css         theme tokens (Blocky) + BEM styles
 migrations/            sql schema
 ```
 
