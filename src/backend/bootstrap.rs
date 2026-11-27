@@ -8,24 +8,31 @@ use super::surveys::{
     AccessKey, ChoiceRules, Decimal, NewQuestion, NewSection, NewSurvey, NumberRules,
     QuestionKind as K, SurveyFlags,
 };
-use leptos::logging::{error, log, warn};
+use tracing::{error, info, warn};
 
 /// Run on every start. Warns while the admin keeps the default password.
 pub async fn run(state: &AppState) {
     match state.accounts.create_default_admin().await {
         Ok(Some(admin)) => {
-            log!("created user {DEFAULT_ADMIN} with password {DEFAULT_ADMIN}");
+            info!(
+                user = DEFAULT_ADMIN,
+                password = DEFAULT_ADMIN,
+                "created default admin"
+            );
             sample_surveys(state, admin).await;
         }
         Ok(None) => {}
-        Err(e) => error!("default admin: {e}"),
+        Err(e) => error!(error = %e, "create default admin"),
     }
     match state.accounts.default_admin_password_unchanged().await {
         Ok(true) => {
-            warn!("user {DEFAULT_ADMIN} still has password {DEFAULT_ADMIN}: sign in and change it")
+            warn!(
+                user = DEFAULT_ADMIN,
+                "default admin password unchanged: sign in and change it"
+            )
         }
         Ok(false) => {}
-        Err(e) => error!("default admin: {e}"),
+        Err(e) => error!(error = %e, "check default admin password"),
     }
 }
 
@@ -41,8 +48,8 @@ async fn sample_surveys(state: &AppState, owner: UserId) {
             .create_with_key(owner, survey, access_key)
             .await
         {
-            Ok(_) => log!("created sample survey at /s/{key}"),
-            Err(e) => error!("sample survey /s/{key}: {e}"),
+            Ok(_) => info!(path = %format_args!("/s/{key}"), "created sample survey"),
+            Err(e) => error!(key, error = %e, "create sample survey"),
         }
     }
 }

@@ -62,7 +62,7 @@ impl FileStore {
     pub async fn delete_all(&self, keys: &[FileKey]) {
         for key in keys {
             if let Err(e) = self.delete(key).await {
-                leptos::logging::error!("delete file {}: {e}", key.as_str());
+                tracing::error!(file = key.as_str(), error = %e, "delete file");
             }
         }
     }

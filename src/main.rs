@@ -3,6 +3,7 @@
 async fn main() {
     use axum::Router;
     use axum::extract::DefaultBodyLimit;
+    use leptos::config::Env;
     use leptos::prelude::*;
     use leptos_axum::{LeptosRoutes, generate_route_list};
     use tmq::backend::{
@@ -15,6 +16,14 @@ async fn main() {
         surveys::{SurveyService, limits},
     };
     use tmq::ui::{App, shell};
+    use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
+    use tracing::{Level, info};
+    use tracing_subscriber::EnvFilter;
+
+    // RUST_LOG overrides, e.g. RUST_LOG=debug or RUST_LOG=info,tower_http=warn
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .init();
 
     let conf = get_configuration(None).expect("leptos config");
     let leptos_options = conf.leptos_options;
@@ -27,7 +36,7 @@ async fn main() {
     let files = match &config.files {
         Some(c) => Some(FileStore::open(&c.dir).await.expect("open file store")),
         None => {
-            leptos::logging::log!("no [files] in config: file uploads off");
+            info!("no [files] in config: file uploads off");
             None
         }
     };
@@ -35,8 +44,10 @@ async fn main() {
     let state = AppState {
         accounts: AccountService::new(pool.clone()),
         surveys: SurveyService::new(pool, files),
+        // Off in dev so sign-in works over plain http from other LAN devices.
         // Set COOKIE_SECURE=false only for plain-http deploys on a trusted network.
-        cookie_secure: std::env::var("COOKIE_SECURE").map_or(true, |v| v != "false"),
+        cookie_secure: std::env::var("COOKIE_SECURE")
+            .map_or(leptos_options.env == Env::PROD, |v| v != "false"),
         default_lang: config.default_lang(),
     };
 
@@ -55,13 +66,51 @@ async fn main() {
         .fallback(leptos_axum::file_and_error_handler(shell))
         // survey answers carry files; the rest is form fields
         .layer(DefaultBodyLimit::max(limits::UPLOAD_SIZE + (1 << 20)))
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
+                .on_response(DefaultOnResponse::new().level(Level::INFO)),
+        )
         .with_state(leptos_options);
 
     let listener = tokio::net::TcpListener::bind(&addr).await.expect("bind");
-    leptos::logging::log!("listening on http://{addr}");
+    for url in reachable(addr) {
+        info!(url = %format_args!("http://{url}"), "listening");
+    }
     axum::serve(listener, app.into_make_service())
         .await
         .expect("serve");
+}
+
+/// Where the server can be reached: the bound address, or for an all-hosts
+/// bind, loopback and the likely LAN address.
+#[cfg(feature = "ssr")]
+fn reachable(addr: std::net::SocketAddr) -> Vec<std::net::SocketAddr> {
+    use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+
+    if !addr.ip().is_unspecified() {
+        return vec![addr];
+    }
+    // Docker bridges and VPN tunnels hold private addresses too; home and office
+    // networks mostly use 192.168/16, then 10/8, so rank by range.
+    let rank = |ip: &Ipv4Addr| match ip.octets() {
+        [192, 168, ..] => 0,
+        [10, ..] => 1,
+        _ => 2,
+    };
+    let lan = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|i| match i.ip() {
+            IpAddr::V4(ip) if ip.is_private() => Some(ip),
+            _ => None,
+        })
+        .min_by_key(rank);
+    let port = addr.port();
+    std::iter::once(Ipv4Addr::LOCALHOST)
+        .chain(lan)
+        .map(|ip| SocketAddr::new(ip.into(), port))
+        .collect()
 }
 
 #[cfg(not(feature = "ssr"))]

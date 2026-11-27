@@ -8,12 +8,13 @@ Rust end to end: [Leptos](https://leptos.dev) (SSR + hydration) on [Axum](https:
 
 ```sh
 make setup        # once: wasm target + cargo-leptos
-make dev          # http://127.0.0.1:4040, reloads on change; sign in as admin / admin
+make dev          # port 4040 on all hosts, reloads on change; sign in as admin / admin
 make check        # fmt, clippy, wasm check, tests
 make reset-db     # after editing a migration (next start re-creates admin and sample surveys)
 ```
 
-`make` lists every target.
+`make` lists every target. The dev server listens on the LAN too and logs both URLs
+(localhost and its best guess at the LAN address), so you can open it from a phone.
 
 ## Release
 
@@ -30,10 +31,11 @@ and `LEPTOS_SITE_ADDR=127.0.0.1:4040` unless they are already set. Migrations ru
 | Var | Default | Note |
 |---|---|---|
 | `DATABASE_URL` | `sqlite://tmq.db` | Created if missing. |
-| `LEPTOS_SITE_ADDR` | `127.0.0.1:4040` | Use `0.0.0.0:4040` to listen on all hosts. The bare binary defaults to `127.0.0.1:3000`. |
+| `LEPTOS_SITE_ADDR` | `127.0.0.1:4040` | Use `0.0.0.0:4040` to listen on all hosts (dev does). The bare binary defaults to `127.0.0.1:3000`. |
 | `LEPTOS_SITE_ROOT` | `target/site` | Static assets dir. `run.sh` uses `site`. |
 | `LEPTOS_ENV` | `DEV` | Set `PROD` in production (`run.sh` does). |
-| `COOKIE_SECURE` | `true` | Set `false` only for plain-http deploys on a trusted network. |
+| `COOKIE_SECURE` | `true` in `PROD`, `false` in `DEV` | Set `false` only for plain-http deploys on a trusted network. |
+| `RUST_LOG` | `info` | Log filter, e.g. `debug` or `info,tower_http=warn`. Logs go to stdout, one line per event with `key=value` fields and one per request. |
 | `TMQ_CONFIG` | `tmq.toml` | Config file. Optional unless this var is set. |
 
 First start on an empty database creates user `admin` with password `admin`, and sample

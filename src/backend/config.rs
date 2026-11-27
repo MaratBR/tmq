@@ -51,7 +51,7 @@ impl Config {
         };
         Lang::parse(code).unwrap_or_else(|| {
             let fallback = Lang::FALLBACK.code();
-            leptos::logging::error!("config: unknown language {code:?}, using {fallback}");
+            tracing::error!(language = code, fallback, "config: unknown language");
             Lang::FALLBACK
         })
     }

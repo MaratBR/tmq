@@ -13,7 +13,7 @@ setup: ## Install the wasm target and cargo-leptos
 	rustup target add wasm32-unknown-unknown
 	cargo install --locked cargo-leptos
 
-dev: ## Dev server with reload on http://127.0.0.1:4040
+dev: ## Dev server with reload on port 4040, LAN included
 	cargo leptos watch
 
 build: ## Release build: target/release/tmq + target/site

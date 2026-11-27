@@ -44,7 +44,7 @@ impl FromServerFnError for ApiError {
 #[cfg(feature = "ssr")]
 impl ApiError {
     pub(crate) fn internal(e: impl std::fmt::Display) -> Self {
-        leptos::logging::error!("internal error: {e}");
+        tracing::error!(error = %e, "internal error");
         Self::Internal
     }
 
