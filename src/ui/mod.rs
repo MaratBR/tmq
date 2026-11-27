@@ -27,6 +27,9 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <AutoReload options=options.clone()/>
                 <HydrationScripts options/>
                 <link rel="icon" href="data:,"/>
+                // latin text font, so the first paint is not in the fallback face
+                <link rel="preload" href="/fonts/inter/inter-latin-wght-normal.woff2" r#as="font"
+                    type="font/woff2" crossorigin=""/>
                 <MetaTags/>
             </head>
             <body>

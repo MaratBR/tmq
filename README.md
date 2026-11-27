@@ -81,12 +81,13 @@ src/
       store.rs         sqlite persistence
   api/                 server fns: ui <-> backend boundary, typed ApiError
     appearance.rs      light/dark choice (cookie)
-    survey.rs          answer a survey: load, submit (multipart)
+    survey.rs          answer a survey: load, submit (multipart), answered-before cookie
   ui/                  Leptos pages and components
     question.rs        survey question controls
     draft.rs           unsent answers kept in the browser (localStorage, files in IndexedDB)
     markdown.rs        safe Markdown rendering
 style/main.css         theme tokens (Blocky) + BEM styles
+public/fonts/          vendored webfonts (Inter, OFL), copied into the site root
 deploy/run.sh          starts a dist folder with production defaults
 Makefile               dev, check, dist and other tasks
 migrations/            sql schema
