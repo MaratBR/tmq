@@ -36,6 +36,7 @@ type SurveyRow = (
     Option<i64>,
     i64,
     Option<String>,
+    i64,
 );
 type QuestionRow = (
     i64,
@@ -49,7 +50,7 @@ type QuestionRow = (
     Option<i64>,
     i64,
 );
-type ResponseRow = (i64, i64, Option<Vec<u8>>, Option<String>);
+type ResponseRow = (i64, i64, i64, Option<Vec<u8>>, Option<String>);
 type FileRow = (i64, String, String, i64);
 
 impl SurveyStore {
@@ -110,7 +111,7 @@ impl SurveyStore {
             }
         };
 
-        let sections = insert_sections(&mut tx, id, new.sections).await?;
+        let sections = insert_sections(&mut tx, id, 0, new.sections).await?;
 
         tx.commit().await?;
         Ok(Survey {
@@ -121,32 +122,46 @@ impl SurveyStore {
             description: new.description,
             flags: new.flags,
             color: new.color,
+            revision: 0,
             created_at,
             sections,
             password_hash,
         })
     }
 
-    /// Full survey tree, or `None`.
+    /// Survey with its current revision's sections, or `None`.
     pub async fn by_key(&self, key: AccessKey) -> Result<Option<Survey>, SurveyError> {
         let row: Option<SurveyRow> = sqlx::query_as(
             "SELECT id, access_key, created_by, name, description, flags, color, created_at,
-                    password_hash
+                    password_hash, revision
              FROM surveys WHERE access_key = ?",
         )
         .bind(key.to_db())
         .fetch_optional(&self.pool)
         .await?;
-        let Some((id, key, owner, name, description, flags, color, created_at, password_hash)) =
-            row
+        let Some((
+            id,
+            key,
+            owner,
+            name,
+            description,
+            flags,
+            color,
+            created_at,
+            password_hash,
+            revision,
+        )) = row
         else {
             return Ok(None);
         };
+        let revision = revision as u32;
 
         let section_rows: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT id, description FROM sections WHERE survey_id = ? ORDER BY position",
+            "SELECT id, description FROM sections
+             WHERE survey_id = ? AND revision = ? ORDER BY position",
         )
         .bind(id)
+        .bind(revision)
         .fetch_all(&self.pool)
         .await?;
         let mut sections: Vec<Section> = section_rows
@@ -162,36 +177,21 @@ impl SurveyStore {
             "SELECT q.section_id, q.id, q.kind, q.required, q.text, q.description,
                     q.options, q.min, q.max, q.decimals
              FROM questions q JOIN sections s ON s.id = q.section_id
-             WHERE s.survey_id = ? ORDER BY s.position, q.position",
+             WHERE s.survey_id = ? AND s.revision = ? ORDER BY s.position, q.position",
         )
         .bind(id)
+        .bind(revision)
         .fetch_all(&self.pool)
         .await?;
         // rows come in section order, so walk sections in step
         let mut idx = 0;
-        for (section_id, id, code, required, text, description, options, min, max, decimals) in
-            question_rows
-        {
+        for row in question_rows {
+            let section_id = row.0;
+            let question = question_from_row(row)?;
             while sections[idx].id.0 != section_id {
                 idx += 1;
             }
-            let columns = KindColumns {
-                code,
-                options,
-                min,
-                max,
-                decimals,
-            };
-            let kind = columns
-                .into_kind()
-                .ok_or_else(|| SurveyError::Internal(format!("question {id}: bad kind columns")))?;
-            sections[idx].questions.push(Question {
-                id: QuestionId(id),
-                kind,
-                required,
-                text,
-                description,
-            });
+            sections[idx].questions.push(question);
         }
 
         Ok(Some(Survey {
@@ -202,6 +202,7 @@ impl SurveyStore {
             description,
             flags: SurveyFlags::from_db(flags),
             color: color.and_then(Color::from_db),
+            revision,
             created_at,
             sections,
             password_hash,
@@ -256,39 +257,35 @@ impl SurveyStore {
         Ok(())
     }
 
-    /// Replace name, description and all sections and questions. Refused
-    /// with `HasResponses` if the survey has any: their answers point at
-    /// the old questions. No responses means no files, so no blobs to keep
-    /// in step.
+    /// Replace name and description, and put the sections and questions in
+    /// a new revision. The old revision's sections stay if it has responses
+    /// (their answers point at its questions), else they go. Files belong
+    /// to responses, which stay, so no blobs to keep in step.
     pub async fn replace(&self, id: SurveyId, new: NewSurvey) -> Result<(), SurveyError> {
         // Update first: as the first write it locks the db, so no response
-        // can arrive between the check and the replace.
+        // to the old revision can arrive between the check and the delete.
         let mut tx = self.pool.begin().await?;
-        sqlx::query(
-            "UPDATE surveys SET name = ?, description = ?, color = ?,
+        let revision: i64 = sqlx::query_scalar(
+            "UPDATE surveys SET name = ?, description = ?, color = ?, revision = revision + 1,
                     updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
-             WHERE id = ?",
+             WHERE id = ? RETURNING revision",
         )
         .bind(&new.name)
         .bind(&new.description)
         .bind(new.color.map(Color::to_db))
         .bind(id.0)
+        .fetch_one(&mut *tx)
+        .await?;
+        // cascades to questions
+        sqlx::query(
+            "DELETE FROM sections WHERE survey_id = ?1 AND revision = ?2
+               AND NOT EXISTS (SELECT 1 FROM responses WHERE survey_id = ?1 AND revision = ?2)",
+        )
+        .bind(id.0)
+        .bind(revision - 1)
         .execute(&mut *tx)
         .await?;
-        let answered: bool =
-            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM responses WHERE survey_id = ?)")
-                .bind(id.0)
-                .fetch_one(&mut *tx)
-                .await?;
-        if answered {
-            return Err(SurveyError::HasResponses);
-        }
-        // cascades to questions
-        sqlx::query("DELETE FROM sections WHERE survey_id = ?")
-            .bind(id.0)
-            .execute(&mut *tx)
-            .await?;
-        insert_sections(&mut tx, id, new.sections).await?;
+        insert_sections(&mut tx, id, revision as u32, new.sections).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -303,11 +300,15 @@ impl SurveyStore {
         )
     }
 
+    /// Responses to the survey's current revision.
     pub async fn response_count(&self, id: SurveyId) -> Result<u64, SurveyError> {
-        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM responses WHERE survey_id = ?")
-            .bind(id.0)
-            .fetch_one(&self.pool)
-            .await?;
+        let n: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM responses r JOIN surveys s ON s.id = r.survey_id
+             WHERE r.survey_id = ? AND r.revision = s.revision",
+        )
+        .bind(id.0)
+        .fetch_one(&self.pool)
+        .await?;
         Ok(n as u64)
     }
 
@@ -315,7 +316,7 @@ impl SurveyStore {
     /// their question's scale, uploads not yet stored.
     pub async fn insert_response(
         &self,
-        survey: SurveyId,
+        survey: &Survey,
         client: &ClientInfo,
         answers: &[Answer],
     ) -> Result<ResponseId, SurveyError> {
@@ -340,23 +341,32 @@ impl SurveyStore {
         result
     }
 
-    /// `keys`: stored blob per upload, in answer order.
+    /// `keys`: stored blob per upload, in answer order. `Changed` if the
+    /// survey is no longer at the revision the answers were checked against.
     async fn insert_response_rows(
         &self,
-        survey: SurveyId,
+        survey: &Survey,
         client: &ClientInfo,
         answers: &[Answer],
         keys: &[FileKey],
     ) -> Result<ResponseId, SurveyError> {
         let mut tx = self.pool.begin().await?;
-        let id: i64 = sqlx::query_scalar(
-            "INSERT INTO responses (survey_id, ip, user_agent) VALUES (?, ?, ?) RETURNING id",
+        // First write, so it locks the db: the revision can't change
+        // between this check and the commit.
+        let id: Option<i64> = sqlx::query_scalar(
+            "INSERT INTO responses (survey_id, revision, ip, user_agent)
+             SELECT id, revision, ?, ? FROM surveys WHERE id = ? AND revision = ?
+             RETURNING id",
         )
-        .bind(survey.0)
         .bind(client.ip.map(ip_to_bytes))
         .bind(&client.user_agent)
-        .fetch_one(&mut *tx)
+        .bind(survey.id.0)
+        .bind(survey.revision)
+        .fetch_optional(&mut *tx)
         .await?;
+        let Some(id) = id else {
+            return Err(SurveyError::Changed);
+        };
 
         let mut keys = keys.iter();
         for a in answers {
@@ -395,18 +405,21 @@ impl SurveyStore {
         Ok(ResponseId(id))
     }
 
-    /// Oldest first. Answers to questions no longer in `survey` are left out.
-    pub async fn responses(&self, survey: &Survey) -> Result<Vec<Response>, SurveyError> {
+    /// All revisions, oldest first. Each answer is read by its own
+    /// revision's question.
+    pub async fn responses(&self, survey: SurveyId) -> Result<Vec<Response>, SurveyError> {
         let rows: Vec<ResponseRow> = sqlx::query_as(
-            "SELECT id, created_at, ip, user_agent FROM responses WHERE survey_id = ? ORDER BY id",
+            "SELECT id, revision, created_at, ip, user_agent
+             FROM responses WHERE survey_id = ? ORDER BY id",
         )
-        .bind(survey.id.0)
+        .bind(survey.0)
         .fetch_all(&self.pool)
         .await?;
         let mut responses: Vec<Response> = rows
             .into_iter()
-            .map(|(id, created_at, ip, user_agent)| Response {
+            .map(|(id, revision, created_at, ip, user_agent)| Response {
                 id: ResponseId(id),
+                revision: revision as u32,
                 created_at,
                 client: ClientInfo {
                     ip: ip.as_deref().and_then(ip_from_bytes),
@@ -421,7 +434,7 @@ impl SurveyStore {
              FROM files f JOIN responses r ON r.id = f.response_id
              WHERE r.survey_id = ?",
         )
-        .bind(survey.id.0)
+        .bind(survey.0)
         .fetch_all(&self.pool)
         .await?;
         let mut files: HashMap<i64, FileInfo> = file_rows
@@ -437,14 +450,27 @@ impl SurveyStore {
             })
             .collect();
 
-        let kinds: HashMap<QuestionId, &QuestionKind> =
-            survey.questions().map(|q| (q.id, &q.kind)).collect();
+        // questions of every revision still kept
+        let question_rows: Vec<QuestionRow> = sqlx::query_as(
+            "SELECT q.section_id, q.id, q.kind, q.required, q.text, q.description,
+                    q.options, q.min, q.max, q.decimals
+             FROM questions q JOIN sections s ON s.id = q.section_id
+             WHERE s.survey_id = ?",
+        )
+        .bind(survey.0)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut kinds = HashMap::with_capacity(question_rows.len());
+        for row in question_rows {
+            let q = question_from_row(row)?;
+            kinds.insert(q.id, q.kind);
+        }
         let answer_rows = sqlx::query(
             "SELECT a.response_id, a.question_id, a.value
              FROM answers a JOIN responses r ON r.id = a.response_id
              WHERE r.survey_id = ? ORDER BY a.response_id",
         )
-        .bind(survey.id.0)
+        .bind(survey.0)
         .fetch_all(&self.pool)
         .await?;
         // both lists sorted by response id: walk in step
@@ -455,9 +481,9 @@ impl SurveyStore {
                 idx += 1;
             }
             let question_id = QuestionId(row.try_get(1)?);
-            let Some(kind) = kinds.get(&question_id) else {
-                continue;
-            };
+            let kind = kinds.get(&question_id).ok_or_else(|| {
+                SurveyError::Internal(format!("answer to missing question {}", question_id.0))
+            })?;
             let value = match kind {
                 QuestionKind::Text | QuestionKind::RichText => AnswerValue::Text(row.try_get(2)?),
                 QuestionKind::Number(rules) => {
@@ -511,18 +537,21 @@ impl SurveyStore {
     }
 }
 
-/// Insert sections and their questions, in order, under `survey`.
+/// Insert sections and their questions, in order, under `survey` at `revision`.
 async fn insert_sections(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     survey: SurveyId,
+    revision: u32,
     sections: Vec<NewSection>,
 ) -> Result<Vec<Section>, SurveyError> {
     let mut out = Vec::with_capacity(sections.len());
     for (pos, s) in sections.into_iter().enumerate() {
         let section_id: i64 = sqlx::query_scalar(
-            "INSERT INTO sections (survey_id, position, description) VALUES (?, ?, ?) RETURNING id",
+            "INSERT INTO sections (survey_id, revision, position, description)
+             VALUES (?, ?, ?, ?) RETURNING id",
         )
         .bind(survey.0)
+        .bind(revision)
         .bind(pos as i64)
         .bind(&s.description)
         .fetch_one(&mut **tx)
@@ -563,6 +592,28 @@ async fn insert_sections(
         });
     }
     Ok(out)
+}
+
+/// Question from a `QuestionRow` (its leading `section_id` is ignored).
+fn question_from_row(row: QuestionRow) -> Result<Question, SurveyError> {
+    let (_, id, code, required, text, description, options, min, max, decimals) = row;
+    let columns = KindColumns {
+        code,
+        options,
+        min,
+        max,
+        decimals,
+    };
+    let kind = columns
+        .into_kind()
+        .ok_or_else(|| SurveyError::Internal(format!("question {id}: bad kind columns")))?;
+    Ok(Question {
+        id: QuestionId(id),
+        kind,
+        required,
+        text,
+        description,
+    })
 }
 
 /// Stored kind codes. Never renumber.

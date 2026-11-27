@@ -66,7 +66,7 @@ pub enum KindDraft {
 pub struct EditView {
     pub key: String,
     pub draft: SurveyDraft,
-    /// Once above 0, the survey can't be changed.
+    /// Responses to the current revision. Saving then starts a new one.
     pub responses: u64,
 }
 
@@ -111,7 +111,7 @@ pub async fn create_survey(draft: SurveyDraft) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// Replaces the survey's content. Refused once it has responses.
+/// Replaces the survey's content as a new revision.
 #[server(input = Json)]
 pub async fn save_survey(key: String, draft: SurveyDraft) -> Result<(), ApiError> {
     let state = session::state()?;

@@ -229,7 +229,16 @@ pub static TEXTS: Texts = Texts {
     delete_survey_warning: "Removes the survey and all its responses for good. This cannot be undone.",
     delete_for_good: "Delete for good",
     cancel: "Cancel",
-    err_survey_has_responses: "This survey has responses and can't be changed.",
+    edit_answered_warning: |n| {
+        let answers = match n {
+            1 => "1 response".to_string(),
+            n => format!("{n} responses"),
+        };
+        format!(
+            "This version has {answers}. Saving starts a new version: its answers are kept apart and can't be compared with new ones."
+        )
+    },
+    err_survey_changed: "This survey was changed while you answered. Reload the page to answer the new version.",
     q_bound_not_number: "limits must be numbers.",
 };
 

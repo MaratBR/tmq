@@ -283,6 +283,9 @@ pub struct Survey {
     pub flags: SurveyFlags,
     /// Own accent; `None` = the site's.
     pub color: Option<Color>,
+    /// Version of `sections`. Every edit adds one; answers to
+    /// different revisions are not comparable.
+    pub revision: u32,
     pub created_at: i64,
     pub sections: Vec<Section>,
     pub(super) password_hash: Option<String>,
@@ -504,6 +507,7 @@ pub(super) mod tests {
             description: new.description,
             flags: new.flags,
             color: None,
+            revision: 0,
             created_at: 0,
             sections: vec![Section {
                 id: SectionId(1),

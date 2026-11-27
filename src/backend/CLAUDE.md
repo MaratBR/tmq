@@ -24,6 +24,9 @@ Light DDD: one bounded context per dir (`accounts/`, `site/`, `surveys/`). Share
   before the transaction and removed if it fails; deletes collect storage keys and remove blobs after
   commit. SQL cascades alone leak blobs (known gap: deleting a user).
 - `FileStore` is `None` when `tmq.toml` has no `[files]`: file questions are then refused.
+- Survey revisions: every edit puts sections and questions in a new revision; responses record the one
+  they answered. Older revisions stay while they have responses (their answers point at those questions).
+  A response is stored only if the survey is still at the revision its answers were checked against.
 - Number answers use `Decimal` (exact), stored as integers scaled by `10^decimals`.
 - Hashing is CPU heavy: go through `crypto::hash_secret`/`verify_secret` (blocking pool).
 
