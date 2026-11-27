@@ -18,12 +18,13 @@ console_error_panic_hook = { version = "0.1", optional = true }
 # server only
 leptos_axum = { version = "0.8", optional = true }
 axum = { version = "0.8", optional = true }
-tokio = { version = "1", features = ["rt-multi-thread", "macros"], optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs"], optional = true }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"], optional = true }
 argon2 = { version = "0.6", optional = true }
 cookie = { version = "0.18", optional = true }
 getrandom = { version = "0.3", optional = true }
 sha2 = { version = "0.10", optional = true }
+toml = { version = "1", optional = true }
 
 [features]
 hydrate = ["leptos/hydrate", "dep:wasm-bindgen", "dep:console_error_panic_hook"]
@@ -36,6 +37,7 @@ ssr = [
     "dep:cookie",
     "dep:getrandom",
     "dep:sha2",
+    "dep:toml",
     "leptos/ssr",
     "leptos_meta/ssr",
     "leptos_router/ssr",

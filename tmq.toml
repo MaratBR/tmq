@@ -1,0 +1,6 @@
+# Server config. Every section is optional.
+
+# File uploads. Leave out to turn file questions off.
+# Dev stub: files go to a local folder.
+[files]
+dir = ".data/files"

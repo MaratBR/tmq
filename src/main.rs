@@ -4,7 +4,10 @@ async fn main() {
     use axum::Router;
     use leptos::prelude::*;
     use leptos_axum::{LeptosRoutes, generate_route_list};
-    use tmq::backend::{AppState, accounts::AccountService, db};
+    use tmq::backend::{
+        AppState, accounts::AccountService, config::Config, db, files::FileStore,
+        surveys::SurveyService,
+    };
     use tmq::ui::{App, shell};
 
     let conf = get_configuration(None).expect("leptos config");
@@ -14,8 +17,18 @@ async fn main() {
     let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite://tmq.db".into());
     let pool = db::connect(&db_url).await.expect("open database");
 
+    let config = Config::load().expect("read config");
+    let files = match &config.files {
+        Some(c) => Some(FileStore::open(&c.dir).await.expect("open file store")),
+        None => {
+            leptos::logging::log!("no [files] in config: file uploads off");
+            None
+        }
+    };
+
     let state = AppState {
-        accounts: AccountService::new(pool),
+        accounts: AccountService::new(pool.clone()),
+        surveys: SurveyService::new(pool, files),
         // Set COOKIE_SECURE=false only for plain-http deploys on a trusted network.
         cookie_secure: std::env::var("COOKIE_SECURE").map_or(true, |v| v != "false"),
     };

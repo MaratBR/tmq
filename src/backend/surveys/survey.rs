@@ -1,0 +1,704 @@
+use super::access_key::AccessKey;
+use super::answer::{Answer, AnswerValue};
+use super::error::SurveyError;
+use super::number::Decimal;
+use crate::backend::accounts::UserId;
+use std::collections::HashMap;
+use std::ops::BitOr;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SurveyId(pub i64);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SectionId(pub i64);
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct QuestionId(pub i64);
+
+/// Size caps. Keep rows small and requests cheap.
+pub mod limits {
+    pub const NAME: usize = 200;
+    pub const DESCRIPTION: usize = 10_000;
+    pub const SECTIONS: usize = 50;
+    pub const QUESTIONS: usize = 200;
+    pub const QUESTION_TEXT: usize = 500;
+    /// Bitmask answers must fit a positive i64.
+    pub const OPTIONS: usize = 63;
+    pub const OPTION_TEXT: usize = 200;
+    /// Most decimal places a number question may allow.
+    pub const DECIMALS: u8 = 6;
+    pub const TEXT_ANSWER: usize = 10_000;
+    pub const FILE_NAME: usize = 255;
+    pub const CONTENT_TYPE: usize = 100;
+    /// Bytes per uploaded file.
+    pub const FILE_SIZE: usize = 10 << 20;
+    /// Bytes of all files in one response.
+    pub const UPLOAD_SIZE: usize = 25 << 20;
+    pub const PASSWORD: usize = 128;
+    pub const USER_AGENT: usize = 256;
+}
+
+/// Survey switches, stored as a u32 bit set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SurveyFlags(u32);
+
+impl SurveyFlags {
+    pub const SAVE_IP: Self = Self(1 << 0);
+    pub const SAVE_USER_AGENT: Self = Self(1 << 1);
+    const KNOWN: u32 = Self::SAVE_IP.0 | Self::SAVE_USER_AGENT.0;
+
+    pub const fn empty() -> Self {
+        Self(0)
+    }
+
+    /// `None` if any unknown bit is set.
+    pub fn from_bits(bits: u32) -> Option<Self> {
+        (bits & !Self::KNOWN == 0).then_some(Self(bits))
+    }
+
+    /// Keep bits as stored, even ones this build does not know.
+    pub(super) fn from_db(bits: i64) -> Self {
+        Self(bits as u32)
+    }
+
+    pub fn bits(self) -> u32 {
+        self.0
+    }
+
+    pub fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+}
+
+impl BitOr for SurveyFlags {
+    type Output = Self;
+    fn bitor(self, rhs: Self) -> Self {
+        Self(self.0 | rhs.0)
+    }
+}
+
+/// What a question asks for, with its settings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QuestionKind {
+    /// Free-form plain text.
+    Text,
+    /// Free-form Markdown.
+    RichText,
+    Number(NumberRules),
+    Choice(ChoiceRules),
+    /// On/off switch. Always answered; off unless switched on.
+    /// Required means it must be switched on (e.g. "I agree").
+    Bool,
+    /// One uploaded file. Needs a file store on the server.
+    File,
+}
+
+/// Number question settings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NumberRules {
+    /// Fraction digits allowed in answers; 0 = whole numbers.
+    pub decimals: u8,
+    pub min: Option<Decimal>,
+    pub max: Option<Decimal>,
+}
+
+/// Choice question settings. Picking one option = `min == max == 1`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChoiceRules {
+    pub options: Vec<String>,
+    /// Fewest picks in an answer, at least 1. An optional question may
+    /// still be left with no picks.
+    pub min: u8,
+    pub max: u8,
+}
+
+impl NumberRules {
+    /// Check settings; put `min` and `max` at scale `decimals`.
+    fn validate(&mut self) -> Result<(), String> {
+        let d = self.decimals;
+        if d > limits::DECIMALS {
+            return Err(format!("at most {} decimal places.", limits::DECIMALS));
+        }
+        for bound in [&mut self.min, &mut self.max].into_iter().flatten() {
+            *bound = bound
+                .rescale(d)
+                .ok_or_else(|| format!("limit {bound} does not fit {d} decimal places."))?;
+        }
+        if let (Some(min), Some(max)) = (self.min, self.max)
+            && min > max
+        {
+            return Err("minimum is above maximum.".into());
+        }
+        Ok(())
+    }
+
+    /// Answer at scale `decimals`, inside the range.
+    fn check(&self, value: Decimal) -> Result<Decimal, String> {
+        let Some(value) = value.rescale(self.decimals) else {
+            return Err(if value.scale() > self.decimals {
+                match self.decimals {
+                    0 => "use a whole number.".into(),
+                    d => format!("use at most {d} decimal places."),
+                }
+            } else {
+                "number is too large.".into()
+            });
+        };
+        let range = match (self.min, self.max) {
+            (Some(min), Some(max)) if value < min || value > max => {
+                format!("between {min} and {max}")
+            }
+            (Some(min), _) if value < min => format!("at least {min}"),
+            (_, Some(max)) if value > max => format!("at most {max}"),
+            _ => return Ok(value),
+        };
+        Err(format!("must be {range}."))
+    }
+}
+
+impl ChoiceRules {
+    /// Check settings; trim options.
+    fn validate(&mut self) -> Result<(), String> {
+        use limits::{OPTION_TEXT, OPTIONS};
+        for opt in &mut self.options {
+            *opt = opt.trim().to_owned();
+        }
+        let n = self.options.len();
+        if !(2..=OPTIONS).contains(&n) {
+            return Err(format!("needs 2–{OPTIONS} options."));
+        }
+        // options are stored one per line
+        if self
+            .options
+            .iter()
+            .any(|o| o.is_empty() || o.contains(['\n', '\r']) || too_long(o, OPTION_TEXT))
+        {
+            return Err(format!(
+                "options must be 1–{OPTION_TEXT} characters on one line."
+            ));
+        }
+        if self.min < 1 || self.min > self.max || usize::from(self.max) > n {
+            return Err(format!("picks must be within 1–{n}, minimum first."));
+        }
+        Ok(())
+    }
+
+    /// `None` for no picks.
+    fn check(&self, mask: u64) -> Result<Option<u64>, String> {
+        if mask >> self.options.len() != 0 {
+            return Err("unknown option.".into());
+        }
+        let picked = mask.count_ones();
+        let (min, max) = (u32::from(self.min), u32::from(self.max));
+        if picked != 0 && (picked < min || picked > max) {
+            return Err(match (min, max) {
+                (1, 1) => "pick one option.".into(),
+                (a, b) if a == b => format!("pick {a} options."),
+                (a, b) => format!("pick {a}–{b} options."),
+            });
+        }
+        Ok((picked != 0).then_some(mask))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Question {
+    pub id: QuestionId,
+    pub kind: QuestionKind,
+    pub required: bool,
+    pub text: String,
+    /// Markdown.
+    pub description: String,
+}
+
+impl Question {
+    /// Normalized answer, or `None` if unanswered. `n` numbers the
+    /// question in messages.
+    fn check_answer(
+        &self,
+        n: usize,
+        value: Option<AnswerValue>,
+    ) -> Result<Option<AnswerValue>, SurveyError> {
+        use AnswerValue as V;
+        use QuestionKind as K;
+        let bad = |msg: String| SurveyError::invalid(format!("Answer {n}: {msg}"));
+
+        let value = match (&self.kind, value) {
+            (K::Bool, None) => Some(V::Bool(false)),
+            (_, None) => None,
+            (K::Text | K::RichText, Some(V::Text(text))) => {
+                let text = text.trim();
+                if too_long(text, limits::TEXT_ANSWER) {
+                    return Err(bad(format!("at most {} characters.", limits::TEXT_ANSWER)));
+                }
+                (!text.is_empty()).then(|| V::Text(text.to_owned()))
+            }
+            (K::Number(rules), Some(V::Number(d))) => Some(V::Number(rules.check(d).map_err(bad)?)),
+            (K::Choice(rules), Some(V::Choices(mask))) => {
+                rules.check(mask).map_err(bad)?.map(V::Choices)
+            }
+            (K::Bool, Some(V::Bool(on))) => Some(V::Bool(on)),
+            (K::File, Some(V::Upload(file))) => {
+                if file.data.len() > limits::FILE_SIZE {
+                    return Err(bad(format!("file is over {} MB.", limits::FILE_SIZE >> 20)));
+                }
+                // an empty upload is no file picked
+                (!file.data.is_empty()).then(|| V::Upload(file.cleaned()))
+            }
+            (_, Some(_)) => return Err(bad("wrong type.".into())),
+        };
+
+        match value {
+            None if self.required => {
+                Err(SurveyError::invalid(format!("Question {n} is required.")))
+            }
+            Some(V::Bool(false)) if self.required => Err(SurveyError::invalid(format!(
+                "Question {n} must be switched on."
+            ))),
+            value => Ok(value),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Section {
+    pub id: SectionId,
+    /// Markdown.
+    pub description: String,
+    pub questions: Vec<Question>,
+}
+
+/// Survey aggregate root. Vec order is display order.
+#[derive(Debug, Clone)]
+pub struct Survey {
+    pub id: SurveyId,
+    pub access_key: AccessKey,
+    pub owner: UserId,
+    pub name: String,
+    /// Markdown.
+    pub description: String,
+    pub flags: SurveyFlags,
+    pub created_at: i64,
+    pub sections: Vec<Section>,
+    pub(super) password_hash: Option<String>,
+}
+
+impl Survey {
+    pub fn has_password(&self) -> bool {
+        self.password_hash.is_some()
+    }
+
+    pub fn questions(&self) -> impl Iterator<Item = &Question> {
+        self.sections.iter().flat_map(|s| &s.questions)
+    }
+
+    /// Validate a submission. Returns answers to store: normalized,
+    /// in question order, unanswered optional ones dropped. Switches
+    /// are always answered.
+    pub fn check_answers(&self, answers: Vec<Answer>) -> Result<Vec<Answer>, SurveyError> {
+        let mut given = HashMap::with_capacity(answers.len());
+        for a in answers {
+            if given.insert(a.question_id, a.value).is_some() {
+                return Err(SurveyError::invalid("Question answered twice."));
+            }
+        }
+
+        let mut out = Vec::with_capacity(given.len());
+        let mut upload_size = 0;
+        for (n, q) in self.questions().enumerate() {
+            let Some(value) = q.check_answer(n + 1, given.remove(&q.id))? else {
+                continue;
+            };
+            if let AnswerValue::Upload(file) = &value {
+                upload_size += file.data.len();
+                if upload_size > limits::UPLOAD_SIZE {
+                    return Err(SurveyError::invalid(format!(
+                        "Files add up to over {} MB.",
+                        limits::UPLOAD_SIZE >> 20
+                    )));
+                }
+            }
+            out.push(Answer {
+                question_id: q.id,
+                value,
+            });
+        }
+
+        if !given.is_empty() {
+            return Err(SurveyError::invalid(
+                "Answer to a question not in this survey.",
+            ));
+        }
+        Ok(out)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct NewQuestion {
+    pub kind: QuestionKind,
+    pub required: bool,
+    pub text: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewSection {
+    pub description: String,
+    pub questions: Vec<NewQuestion>,
+}
+
+/// Survey as submitted by its creator, before ids exist.
+#[derive(Debug, Clone)]
+pub struct NewSurvey {
+    pub name: String,
+    pub description: String,
+    pub flags: SurveyFlags,
+    /// Plaintext; hashed before storing.
+    pub password: Option<String>,
+    pub sections: Vec<NewSection>,
+}
+
+fn too_long(s: &str, max: usize) -> bool {
+    s.chars().count() > max
+}
+
+impl NewSurvey {
+    /// Check limits and trim text. Returns the normalized survey.
+    pub fn validate(mut self) -> Result<Self, SurveyError> {
+        use limits::*;
+
+        self.name = self.name.trim().to_owned();
+        if self.name.is_empty() || too_long(&self.name, NAME) {
+            return Err(SurveyError::invalid(format!(
+                "Name must be 1–{NAME} characters."
+            )));
+        }
+        if too_long(&self.description, DESCRIPTION) {
+            return Err(SurveyError::invalid("Survey description is too long."));
+        }
+        if let Some(pw) = &self.password
+            && (pw.is_empty() || too_long(pw, PASSWORD))
+        {
+            return Err(SurveyError::invalid(format!(
+                "Survey password must be 1–{PASSWORD} characters."
+            )));
+        }
+        if self.sections.is_empty() || self.sections.len() > SECTIONS {
+            return Err(SurveyError::invalid(format!(
+                "A survey needs 1–{SECTIONS} sections."
+            )));
+        }
+        let total: usize = self.sections.iter().map(|s| s.questions.len()).sum();
+        if total == 0 || total > QUESTIONS {
+            return Err(SurveyError::invalid(format!(
+                "A survey needs 1–{QUESTIONS} questions."
+            )));
+        }
+
+        let mut n = 0;
+        for section in &mut self.sections {
+            if too_long(&section.description, DESCRIPTION) {
+                return Err(SurveyError::invalid("Section description is too long."));
+            }
+            for q in &mut section.questions {
+                n += 1;
+                let bad = |msg: String| SurveyError::invalid(format!("Question {n}: {msg}"));
+                q.text = q.text.trim().to_owned();
+                if q.text.is_empty() || too_long(&q.text, QUESTION_TEXT) {
+                    return Err(bad(format!("text must be 1–{QUESTION_TEXT} characters.")));
+                }
+                if too_long(&q.description, DESCRIPTION) {
+                    return Err(bad("description is too long.".into()));
+                }
+                match &mut q.kind {
+                    QuestionKind::Number(rules) => rules.validate().map_err(bad)?,
+                    QuestionKind::Choice(rules) => rules.validate().map_err(bad)?,
+                    QuestionKind::Text
+                    | QuestionKind::RichText
+                    | QuestionKind::Bool
+                    | QuestionKind::File => {}
+                }
+            }
+        }
+        Ok(self)
+    }
+
+    pub fn has_file_questions(&self) -> bool {
+        self.sections
+            .iter()
+            .flat_map(|s| &s.questions)
+            .any(|q| q.kind == QuestionKind::File)
+    }
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::super::file::Upload;
+    use super::*;
+
+    pub fn question(kind: QuestionKind, required: bool) -> NewQuestion {
+        NewQuestion {
+            kind,
+            required,
+            text: " Q? ".into(),
+            description: String::new(),
+        }
+    }
+
+    pub fn choice(options: &[&str], min: u8, max: u8) -> QuestionKind {
+        QuestionKind::Choice(ChoiceRules {
+            options: options.iter().map(|o| o.to_string()).collect(),
+            min,
+            max,
+        })
+    }
+
+    pub fn number(decimals: u8, min: Option<&str>, max: Option<&str>) -> QuestionKind {
+        let d = |s: &str| Decimal::parse(s).unwrap();
+        QuestionKind::Number(NumberRules {
+            decimals,
+            min: min.map(d),
+            max: max.map(d),
+        })
+    }
+
+    pub fn upload(name: &str, size: usize) -> AnswerValue {
+        AnswerValue::Upload(Upload {
+            name: name.into(),
+            content_type: "text/plain".into(),
+            data: vec![b'x'; size],
+        })
+    }
+
+    pub fn new_survey(questions: Vec<NewQuestion>) -> NewSurvey {
+        NewSurvey {
+            name: " Poll ".into(),
+            description: "**hi**".into(),
+            flags: SurveyFlags::empty(),
+            password: None,
+            sections: vec![NewSection {
+                description: String::new(),
+                questions,
+            }],
+        }
+    }
+
+    /// Validated survey with made-up ids 1, 2, … for its questions.
+    fn survey(questions: Vec<NewQuestion>) -> Survey {
+        let new = new_survey(questions).validate().unwrap();
+        let questions = new.sections[0]
+            .questions
+            .iter()
+            .zip(1..)
+            .map(|(q, id)| Question {
+                id: QuestionId(id),
+                kind: q.kind.clone(),
+                required: q.required,
+                text: q.text.clone(),
+                description: q.description.clone(),
+            })
+            .collect();
+        Survey {
+            id: SurveyId(1),
+            access_key: AccessKey::from_db(1),
+            owner: UserId(1),
+            name: new.name,
+            description: new.description,
+            flags: new.flags,
+            created_at: 0,
+            sections: vec![Section {
+                id: SectionId(1),
+                description: String::new(),
+                questions,
+            }],
+            password_hash: None,
+        }
+    }
+
+    fn answer(id: i64, value: AnswerValue) -> Answer {
+        Answer {
+            question_id: QuestionId(id),
+            value,
+        }
+    }
+
+    /// One answer to question 1 of a one-question survey.
+    fn check_one(
+        kind: QuestionKind,
+        required: bool,
+        value: Option<AnswerValue>,
+    ) -> Result<Option<AnswerValue>, SurveyError> {
+        let answers = value.map(|v| vec![answer(1, v)]).unwrap_or_default();
+        survey(vec![question(kind, required)])
+            .check_answers(answers)
+            .map(|mut out| out.pop().map(|a| a.value))
+    }
+
+    fn num(s: &str) -> AnswerValue {
+        AnswerValue::Number(Decimal::parse(s).unwrap())
+    }
+
+    #[test]
+    fn validate_trims_and_checks() {
+        let s = new_survey(vec![question(choice(&[" a ", "b"], 1, 1), true)])
+            .validate()
+            .unwrap();
+        assert_eq!(s.name, "Poll");
+        let q = &s.sections[0].questions[0];
+        assert_eq!(q.text, "Q?");
+        assert_eq!(q.kind, choice(&["a", "b"], 1, 1));
+
+        let bad_kinds = [
+            choice(&["a"], 1, 1),
+            choice(&["a\nb", "c"], 1, 1),
+            choice(&["a", ""], 1, 1),
+            choice(&["a", "b"], 0, 1),
+            choice(&["a", "b"], 2, 1),
+            choice(&["a", "b"], 1, 3),
+            number(limits::DECIMALS + 1, None, None),
+            number(0, Some("0.5"), None),
+            number(2, Some("5"), Some("1")),
+        ];
+        for kind in bad_kinds {
+            let s = new_survey(vec![question(kind.clone(), false)]);
+            assert!(s.validate().is_err(), "{kind:?}");
+        }
+        assert!(new_survey(vec![]).validate().is_err());
+    }
+
+    #[test]
+    fn validate_puts_number_limits_at_scale() {
+        let s = new_survey(vec![question(number(2, Some("-1"), Some("2.5")), false)])
+            .validate()
+            .unwrap();
+        let QuestionKind::Number(rules) = &s.sections[0].questions[0].kind else {
+            panic!()
+        };
+        assert_eq!(rules.min.map(|d| (d.units(), d.scale())), Some((-100, 2)));
+        assert_eq!(rules.max.map(|d| (d.units(), d.scale())), Some((250, 2)));
+    }
+
+    #[test]
+    fn text_answers() {
+        for kind in [QuestionKind::Text, QuestionKind::RichText] {
+            let text = |s: &str| Some(AnswerValue::Text(s.into()));
+            assert_eq!(
+                check_one(kind.clone(), true, text(" *hi* ")).unwrap(),
+                text("*hi*")
+            );
+            assert!(check_one(kind.clone(), true, text("  ")).is_err());
+            assert_eq!(check_one(kind.clone(), false, text("  ")).unwrap(), None);
+            let long = "x".repeat(limits::TEXT_ANSWER + 1);
+            assert!(check_one(kind.clone(), false, Some(AnswerValue::Text(long))).is_err());
+            assert!(check_one(kind, false, Some(AnswerValue::Bool(true))).is_err());
+        }
+    }
+
+    #[test]
+    fn number_answers() {
+        let kind = number(1, Some("0"), Some("10"));
+        let Some(AnswerValue::Number(d)) = check_one(kind.clone(), true, Some(num("2.5"))).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!((d.units(), d.scale()), (25, 1));
+        assert!(check_one(kind.clone(), true, Some(num("10"))).is_ok());
+        for bad in ["2.55", "-0.1", "10.1"] {
+            assert!(
+                check_one(kind.clone(), true, Some(num(bad))).is_err(),
+                "{bad}"
+            );
+        }
+        assert!(check_one(kind.clone(), true, None).is_err());
+        assert!(check_one(number(0, None, None), false, Some(num("1.5"))).is_err());
+        assert!(check_one(number(0, None, None), false, Some(num("-99999"))).is_ok());
+    }
+
+    #[test]
+    fn choice_answers() {
+        let some = |mask| Some(AnswerValue::Choices(mask));
+        let single = choice(&["a", "b", "c"], 1, 1);
+        assert_eq!(
+            check_one(single.clone(), true, some(0b10)).unwrap(),
+            some(0b10)
+        );
+        assert!(check_one(single.clone(), true, some(0b11)).is_err());
+        assert!(check_one(single.clone(), true, some(0b1000)).is_err());
+        assert!(check_one(single.clone(), true, some(0)).is_err());
+        assert_eq!(check_one(single, false, some(0)).unwrap(), None);
+
+        let two_or_three = choice(&["a", "b", "c", "d"], 2, 3);
+        assert!(check_one(two_or_three.clone(), false, some(0b1)).is_err());
+        assert!(check_one(two_or_three.clone(), false, some(0b1111)).is_err());
+        assert_eq!(
+            check_one(two_or_three, false, some(0b1010)).unwrap(),
+            some(0b1010)
+        );
+    }
+
+    #[test]
+    fn bool_answers() {
+        let on = Some(AnswerValue::Bool(true));
+        let off = Some(AnswerValue::Bool(false));
+        assert_eq!(check_one(QuestionKind::Bool, false, None).unwrap(), off);
+        assert_eq!(
+            check_one(QuestionKind::Bool, false, on.clone()).unwrap(),
+            on
+        );
+        assert!(check_one(QuestionKind::Bool, true, off).is_err());
+        assert!(check_one(QuestionKind::Bool, true, None).is_err());
+        assert_eq!(check_one(QuestionKind::Bool, true, on.clone()).unwrap(), on);
+    }
+
+    #[test]
+    fn file_answers() {
+        let Some(AnswerValue::Upload(file)) =
+            check_one(QuestionKind::File, true, Some(upload("a/cv.txt", 3))).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(file.name, "cv.txt");
+        assert!(check_one(QuestionKind::File, true, Some(upload("x", 0))).is_err());
+        assert_eq!(
+            check_one(QuestionKind::File, false, Some(upload("x", 0))).unwrap(),
+            None
+        );
+        let big = upload("x", limits::FILE_SIZE + 1);
+        assert!(check_one(QuestionKind::File, false, Some(big)).is_err());
+
+        // each file fits, together they do not
+        let s = survey(
+            (0..3)
+                .map(|_| question(QuestionKind::File, false))
+                .collect(),
+        );
+        let answers = (1..=3)
+            .map(|id| answer(id, upload("x", limits::FILE_SIZE)))
+            .collect();
+        assert!(s.check_answers(answers).is_err());
+    }
+
+    #[test]
+    fn submission_shape() {
+        let s = survey(vec![
+            question(QuestionKind::Text, false),
+            question(QuestionKind::Bool, false),
+        ]);
+        let text = |id| answer(id, AnswerValue::Text("hi".into()));
+        assert!(s.check_answers(vec![text(1), text(1)]).is_err());
+        assert!(s.check_answers(vec![text(9)]).is_err());
+        assert!(
+            s.check_answers(vec![answer(1, upload("x", 1))]).is_err(),
+            "wrong type"
+        );
+        let stored = s.check_answers(vec![]).unwrap();
+        assert_eq!(stored, [answer(2, AnswerValue::Bool(false))]);
+    }
+
+    #[test]
+    fn flags() {
+        let f = SurveyFlags::SAVE_IP | SurveyFlags::SAVE_USER_AGENT;
+        assert_eq!(f.bits(), 0b11);
+        assert!(f.contains(SurveyFlags::SAVE_IP));
+        assert!(!SurveyFlags::empty().contains(SurveyFlags::SAVE_IP));
+        assert_eq!(SurveyFlags::from_bits(0b100), None);
+    }
+}
