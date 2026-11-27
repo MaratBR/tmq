@@ -44,6 +44,9 @@ pub static TEXTS: Texts = Texts {
     no_passwords: "Никогда не отправляйте пароли через эту форму.",
     question_missing: "На этот вопрос нужно ответить.",
     answer_missing: "Ответьте на отмеченные вопросы, чтобы отправить.",
+    back: "Назад",
+    next: "Далее",
+    step_of: |n, of| format!("{n} из {of}"),
     thank_you: "Спасибо.",
     answers_sent: "Ваши ответы отправлены.",
 

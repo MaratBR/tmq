@@ -124,6 +124,10 @@ pub struct Texts {
     pub no_passwords: &'static str,
     pub question_missing: &'static str,
     pub answer_missing: &'static str,
+    pub back: &'static str,
+    pub next: &'static str,
+    /// Paged survey progress: step, of steps.
+    pub step_of: fn(usize, usize) -> String,
     pub thank_you: &'static str,
     pub answers_sent: &'static str,
 

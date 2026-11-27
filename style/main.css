@@ -186,6 +186,8 @@ code {
   margin: 0 auto;
   padding: 3rem var(--space) 4.5rem;
 }
+/* focus mode (`?focus=1`): no header, little margin, e.g. inside an iframe */
+.page--focus { padding: var(--space) var(--space) calc(var(--space) * 2); }
 .page__empty { margin: 0; color: var(--color-muted); }
 
 /* Card: a sheet of paper */
@@ -289,6 +291,11 @@ code {
 .button:disabled { opacity: 0.4; cursor: not-allowed; }
 .button--primary { background: var(--color-primary); color: var(--color-on-primary); }
 .button--danger { background: var(--color-error); color: var(--color-on-error); }
+.button--secondary {
+  color: var(--color-text);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 var(--border) var(--color-line);
+}
 .button--link {
   height: auto;
   padding: 0;
@@ -304,11 +311,20 @@ code {
     transform: var(--lift);
     box-shadow: var(--lift-shadow);
   }
+  .button--secondary:hover:not(:disabled) {
+    transform: var(--lift);
+    box-shadow: inset 0 0 0 var(--border) var(--color-line), var(--lift-shadow);
+  }
 }
 .button--primary:active:not(:disabled),
 .button--danger:active:not(:disabled) {
   transform: none;
   box-shadow: none;
+  transition-duration: 0.04s;
+}
+.button--secondary:active:not(:disabled) {
+  transform: none;
+  box-shadow: inset 0 0 0 var(--border) var(--color-line);
   transition-duration: 0.04s;
 }
 
@@ -367,6 +383,21 @@ code {
 }
 .survey__section-intro { padding-top: 2px; font-size: 0.9375rem; color: var(--color-muted); }
 .survey__footer { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space); padding-top: 0.5rem; }
+.survey__intro[hidden], .survey__section[hidden], .survey__repeat[hidden], .button[hidden] { display: none; }
+.survey--paged .survey__title { font-size: 1.75rem; }
+@media (max-width: 30rem) {
+  .survey--paged .survey__intro { padding: 1.25rem; gap: 0.75rem; }
+  .survey--paged .survey__title { font-size: 1.5rem; }
+}
+.survey__nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.survey__progress { font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-muted); }
+/* paged: the step fills the view, the footer follows right after */
+.survey--paged .survey__section-head { padding-top: 0; }
+@media (max-width: 30rem) {
+  .survey__nav { width: 100%; }
+  .survey--paged .survey__nav .button { flex: 1; padding: 0 1rem; }
+  .survey__progress { flex-basis: 100%; text-align: center; order: 1; }
+}
 
 /* Question: one card per question */
 fieldset.question { min-width: 0; margin: 0; }

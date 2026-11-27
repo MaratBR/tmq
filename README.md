@@ -43,6 +43,19 @@ it with `caddy trust`, and they switch to HTTP/3 only with a trusted certificate
 server, replace `localhost` with your domain and drop the global options block: Caddy then gets
 a real certificate and listens on 443 (TCP and UDP).
 
+## Survey links
+
+A survey's link `/s/<key>` takes optional query parameters:
+
+| Param | Effect |
+|---|---|
+| `mode=slides` | One question at a time, with Back and Next. |
+| `mode=sectioned` | One section at a time. |
+| `focus=1` | No site header and small margins; kept on the thank-you page. |
+
+For embedding, `/s/<key>?mode=slides&focus=1` in an `<iframe>` works down to about 320px wide.
+Paged modes need the page script; without it the first step shows and the rest stay hidden.
+
 ## Config (env)
 
 | Var | Default | Note |
