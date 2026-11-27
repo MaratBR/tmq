@@ -8,6 +8,7 @@
   --color-accent: #1a1a1a;
   --color-accent-text: #fff;
   --color-error: #b3261e;
+  --color-success: #1e6b34;
   --radius: 6px;
   --space: 1rem;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -30,7 +31,7 @@ a { color: inherit; }
 }
 .header__brand { font-weight: 700; text-decoration: none; }
 .header__nav { display: flex; align-items: center; gap: var(--space); }
-.header__nav form { margin: 0; }
+.header__form { margin: 0; }
 .header__link { text-decoration: none; }
 .header__link:hover { text-decoration: underline; }
 .header__user { color: var(--color-muted); }
@@ -46,9 +47,23 @@ a { color: inherit; }
 /* Auth */
 .auth { max-width: 22rem; margin: 0 auto; }
 .auth__title { margin: 0 0 var(--space); font-size: 1.5rem; }
-.auth__form { display: flex; flex-direction: column; gap: var(--space); }
-.auth__error { margin: 0; color: var(--color-error); }
 .auth__switch { margin-top: var(--space); color: var(--color-muted); }
+
+/* Account */
+.account { max-width: 28rem; margin: 0 auto; }
+.account__title { margin: 0 0 var(--space); font-size: 1.5rem; }
+.account__section {
+  padding: var(--space) 0;
+  border-top: 1px solid var(--color-border);
+}
+.account__section--danger .account__heading { color: var(--color-error); }
+.account__heading { margin: 0 0 calc(var(--space) / 2); font-size: 1.1rem; }
+.account__text { margin: 0 0 var(--space); color: var(--color-muted); }
+
+/* Form */
+.form { display: flex; flex-direction: column; align-items: stretch; gap: var(--space); }
+.form__error { margin: 0; color: var(--color-error); }
+.form__success { margin: 0; color: var(--color-success); }
 
 /* Field */
 .field { display: flex; flex-direction: column; gap: 0.25rem; }
@@ -73,4 +88,5 @@ a { color: inherit; }
 }
 .button:disabled { opacity: 0.6; cursor: default; }
 .button--primary { background: var(--color-accent); color: var(--color-accent-text); }
+.button--danger { background: var(--color-error); color: #fff; }
 .button--link { padding: 0; background: none; text-decoration: underline; color: inherit; }
