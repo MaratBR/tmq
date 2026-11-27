@@ -8,6 +8,35 @@ use crate::ui::lang_picker::texts;
 use crate::ui::markdown;
 use leptos::html;
 use leptos::prelude::*;
+use leptos::wasm_bindgen::JsCast;
+use leptos::web_sys::{File, FormData};
+
+/// Fields of the questions still lacking an answer, as found by the survey form on submit.
+/// Those questions are highlighted until answered.
+#[derive(Clone, Copy)]
+pub struct Missing(pub RwSignal<Vec<String>>);
+
+/// Whether `question` lacks an answer in `data`: required and empty, or fewer picks than
+/// a choice asks for. Formats and bounds are left to the server.
+pub fn lacks_answer(question: &QuestionView, data: &FormData) -> bool {
+    let given = data
+        .get_all(&question.field())
+        .iter()
+        .filter(|v| match v.as_string() {
+            Some(s) => !s.trim().is_empty(),
+            // an empty file input sends a nameless file
+            None => v.dyn_ref::<File>().is_some_and(|f| !f.name().is_empty()),
+        })
+        .count();
+    match &question.kind {
+        KindView::Choice { min, .. } => {
+            let min = usize::from(*min);
+            (question.required && given < min.max(1)) || (given > 0 && given < min)
+        }
+        // a required switch must be on
+        _ => question.required && given == 0,
+    }
+}
 
 #[component]
 pub fn Question(question: QuestionView) -> impl IntoView {
@@ -27,13 +56,23 @@ pub fn Question(question: QuestionView) -> impl IntoView {
         {optional.then(|| view! { " " <span class="question__optional">{t.optional}</span> })}
     };
     let required = question.required;
+    let missing = use_context::<Missing>();
+    let is_missing = Signal::derive({
+        let field = field.clone();
+        move || missing.is_some_and(|m| m.0.with(|f| f.contains(&field)))
+    });
+    let missing_note = move || {
+        view! { <p class="question__missing" hidden=move || !is_missing.get()>{t.question_missing}</p> }
+    };
 
     match question.kind {
         KindView::Choice { options, min, max } => view! {
-            <fieldset class="question card" aria-describedby=desc_id>
+            <fieldset class="question card" class:question--missing=is_missing
+                aria-describedby=desc_id>
                 <legend class="question__label">{label}</legend>
                 {description}
                 <Choices field options min max required/>
+                {missing_note()}
             </fieldset>
         }
         .into_any(),
@@ -60,10 +99,11 @@ pub fn Question(question: QuestionView) -> impl IntoView {
                 KindView::Choice { .. } => unreachable!("handled above"),
             };
             view! {
-                <div class="question card">
+                <div class="question card" class:question--missing=is_missing>
                     <label class="question__label" for=field>{label}</label>
                     {description}
                     {control}
+                    {missing_note()}
                 </div>
             }
             .into_any()

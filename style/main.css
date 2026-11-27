@@ -378,6 +378,9 @@ fieldset.question { min-width: 0; margin: 0; }
   font-weight: 700;
   line-height: 1.4;
 }
+.question--missing { border-color: var(--color-error); box-shadow: inset 4px 0 0 var(--color-error); }
+.question__missing { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--color-error); }
+.question__missing[hidden] { display: none; }
 .question__optional { font-weight: 400; color: var(--color-muted); }
 .question__description { margin-top: -0.5rem; font-size: 0.9375rem; color: var(--color-muted); }
 .question__hint { font-size: 0.875rem; color: var(--color-muted); }
