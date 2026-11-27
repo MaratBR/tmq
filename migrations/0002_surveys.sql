@@ -4,6 +4,8 @@
 -- flags: u32 bit set, see SurveyFlags (bit 0 save ip, bit 1 save user agent,
 --   bit 2 warn on double submit)
 -- access_key: random 63-bit int, shown as base62 in share links
+-- revision: current version of the sections and questions. Every save adds
+--   one; answers to different revisions are not comparable.
 CREATE TABLE surveys (
     id            INTEGER PRIMARY KEY,
     access_key    INTEGER NOT NULL UNIQUE,
@@ -12,17 +14,21 @@ CREATE TABLE surveys (
     description   TEXT    NOT NULL DEFAULT '',
     flags         INTEGER NOT NULL DEFAULT 0,
     password_hash TEXT,
+    revision      INTEGER NOT NULL DEFAULT 0,
     created_at    INTEGER NOT NULL DEFAULT (unixepoch())
 ) STRICT;
 CREATE INDEX surveys_created_by ON surveys(created_by);
 
+-- revision: survey revision these sections and their questions belong to.
+--   Older revisions stay while they have responses.
 CREATE TABLE sections (
     id          INTEGER PRIMARY KEY,
     survey_id   INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+    revision    INTEGER NOT NULL,
     position    INTEGER NOT NULL,
     description TEXT    NOT NULL DEFAULT ''
 ) STRICT;
-CREATE INDEX sections_survey ON sections(survey_id, position);
+CREATE INDEX sections_survey ON sections(survey_id, revision, position);
 
 -- kind: 0 text, 1 rich text, 2 number, 3 choice, 4 switch, 5 file.
 --   Codes live in store.rs; never renumber.
@@ -45,15 +51,17 @@ CREATE TABLE questions (
 ) STRICT;
 CREATE INDEX questions_section ON questions(section_id, position);
 
+-- revision: survey revision that was answered.
 -- ip (4 or 16 raw bytes) and user_agent only kept when survey flags allow
 CREATE TABLE responses (
     id         INTEGER PRIMARY KEY,
     survey_id  INTEGER NOT NULL REFERENCES surveys(id) ON DELETE CASCADE,
+    revision   INTEGER NOT NULL,
     created_at INTEGER NOT NULL DEFAULT (unixepoch()),
     ip         BLOB,
     user_agent TEXT
 ) STRICT;
-CREATE INDEX responses_survey ON responses(survey_id);
+CREATE INDEX responses_survey ON responses(survey_id, revision);
 
 -- value by question kind: TEXT for text and rich text; INTEGER for
 -- number (scaled by 10^decimals), choice (bitmask of picked options),

@@ -280,6 +280,9 @@ pub struct Survey {
     /// Markdown.
     pub description: String,
     pub flags: SurveyFlags,
+    /// Version of `sections`. Every edit adds one; answers to
+    /// different revisions are not comparable.
+    pub revision: u32,
     pub created_at: i64,
     pub sections: Vec<Section>,
     pub(super) password_hash: Option<String>,
@@ -497,6 +500,7 @@ pub(super) mod tests {
             name: new.name,
             description: new.description,
             flags: new.flags,
+            revision: 0,
             created_at: 0,
             sections: vec![Section {
                 id: SectionId(1),

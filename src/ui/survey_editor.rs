@@ -32,11 +32,13 @@ fn blank_section() -> SectionDraft {
 }
 
 /// Edits one survey. `key`: the survey's link key, `None` while it is new
-/// (Save then creates it). `responses` above 0 locks it.
+/// (Save then creates it). `responses` to the current revision above 0
+/// shows a warning: saving starts a new revision.
 #[component]
 pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> impl IntoView {
     let t = texts();
-    let locked = responses > 0;
+    // a save starts a revision nobody has answered yet
+    let answered = RwSignal::new(responses);
     let name = RwSignal::new(draft.name);
     let description = RwSignal::new(draft.description);
     let sections = RwSignal::new(
@@ -52,7 +54,13 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
         let (draft, key) = (draft.clone(), save_key.clone());
         async move {
             match key {
-                Some(key) => save_survey(key, draft).await,
+                Some(key) => {
+                    let saved = save_survey(key, draft).await;
+                    if saved.is_ok() {
+                        answered.set(0);
+                    }
+                    saved
+                }
                 None => create_survey(draft).await,
             }
         }
@@ -76,7 +84,9 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
 
     view! {
         <form class="builder" on:submit=on_submit>
-            {locked.then(|| view! { <p class="builder__locked" role="note">{t.err_survey_has_responses}</p> })}
+            {move || (answered.get() > 0).then(|| view! {
+                <p class="builder__warning" role="note">{(t.edit_answered_warning)(answered.get())}</p>
+            })}
             <div class="builder__intro card card--intro">
                 <label class="field">
                     <span class="field__label">{t.survey_name}</span>
@@ -98,7 +108,7 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
             <footer class="builder__footer">
                 <FormStatus result=save.value() success=t.survey_saved/>
                 <button type="submit" class="button button--primary"
-                    disabled=move || locked || save.pending().get()>{t.save_survey}</button>
+                    disabled=move || save.pending().get()>{t.save_survey}</button>
             </footer>
         </form>
         {key.map(|key| view! { <DangerZone key/> })}

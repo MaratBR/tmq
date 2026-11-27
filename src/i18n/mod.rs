@@ -298,7 +298,9 @@ pub struct Texts {
     pub delete_survey_warning: &'static str,
     pub delete_for_good: &'static str,
     pub cancel: &'static str,
-    pub err_survey_has_responses: &'static str,
+    /// Editor note: the current version has `n` responses.
+    pub edit_answered_warning: fn(u64) -> String,
+    pub err_survey_changed: &'static str,
     /// Part of `err_question`.
     pub q_bound_not_number: &'static str,
 }
