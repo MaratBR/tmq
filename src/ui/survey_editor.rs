@@ -4,9 +4,12 @@
 use crate::api::editor::{
     DeleteSurvey, KindDraft, QuestionDraft, SectionDraft, SurveyDraft, create_survey, save_survey,
 };
+use crate::api::site::site_info;
 use crate::i18n::Texts;
+use crate::ui::auth::{CsrfField, csrf};
 use crate::ui::form::FormStatus;
 use crate::ui::lang_picker::texts;
+use crate::ui::site::use_site;
 use leptos::prelude::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -15,6 +18,7 @@ pub fn blank_draft() -> SurveyDraft {
     SurveyDraft {
         name: String::new(),
         description: String::new(),
+        color: None,
         sections: vec![blank_section()],
     }
 }
@@ -32,13 +36,16 @@ fn blank_section() -> SectionDraft {
 }
 
 /// Edits one survey. `key`: the survey's link key, `None` while it is new
-/// (Save then creates it). `responses` above 0 locks it.
+/// (Save then creates it). `responses` to the current revision above 0
+/// shows a warning: saving starts a new revision.
 #[component]
 pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> impl IntoView {
     let t = texts();
-    let locked = responses > 0;
+    // a save starts a revision nobody has answered yet
+    let answered = RwSignal::new(responses);
     let name = RwSignal::new(draft.name);
     let description = RwSignal::new(draft.description);
+    let color = RwSignal::new(draft.color);
     let sections = RwSignal::new(
         draft
             .sections
@@ -48,12 +55,18 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
     );
 
     let save_key = key.clone();
-    let save = Action::new(move |draft: &SurveyDraft| {
-        let (draft, key) = (draft.clone(), save_key.clone());
+    let save = Action::new(move |(draft, csrf): &(SurveyDraft, String)| {
+        let (draft, csrf, key) = (draft.clone(), csrf.clone(), save_key.clone());
         async move {
             match key {
-                Some(key) => save_survey(key, draft).await,
-                None => create_survey(draft).await,
+                Some(key) => {
+                    let saved = save_survey(key, draft, csrf).await;
+                    if saved.is_ok() {
+                        answered.set(0);
+                    }
+                    saved
+                }
+                None => create_survey(draft, csrf).await,
             }
         }
     });
@@ -62,13 +75,14 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
         let draft = SurveyDraft {
             name: name.get_untracked(),
             description: description.get_untracked(),
+            color: color.get_untracked(),
             sections: sections
                 .get_untracked()
                 .iter()
                 .map(SectionState::draft)
                 .collect(),
         };
-        save.dispatch(draft);
+        save.dispatch((draft, untrack(csrf)));
     };
     let add_section = move |_| {
         sections.update(|v| v.push(SectionState::new(&blank_section())));
@@ -76,7 +90,9 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
 
     view! {
         <form class="builder" on:submit=on_submit>
-            {locked.then(|| view! { <p class="builder__locked" role="note">{t.err_survey_has_responses}</p> })}
+            {move || (answered.get() > 0).then(|| view! {
+                <p class="builder__warning" role="note">{(t.edit_answered_warning)(answered.get())}</p>
+            })}
             <div class="builder__intro card card--intro">
                 <label class="field">
                     <span class="field__label">{t.survey_name}</span>
@@ -88,6 +104,7 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
                         bind:value=description></textarea>
                     <span class="field__hint">{t.markdown_supported}</span>
                 </label>
+                <ColorField color/>
             </div>
             <For each=move || sections.get() key=|s| s.id let:section>
                 <SectionEditor section sections/>
@@ -98,10 +115,58 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
             <footer class="builder__footer">
                 <FormStatus result=save.value() success=t.survey_saved/>
                 <button type="submit" class="button button--primary"
-                    disabled=move || locked || save.pending().get()>{t.save_survey}</button>
+                    disabled=move || save.pending().get()>{t.save_survey}</button>
             </footer>
         </form>
         {key.map(|key| view! { <DangerZone key/> })}
+    }
+}
+
+/// Own survey color: a switch, then the picker. Shown only while the site allows
+/// survey colors; otherwise the stored color is kept as it is.
+#[component]
+fn ColorField(color: RwSignal<Option<String>>) -> impl IntoView {
+    let t = texts();
+    let site = Resource::new(|| (), |_| site_info());
+    // the picker remembers its value while the switch is off
+    let picked = RwSignal::new(
+        color
+            .get_untracked()
+            .unwrap_or_else(|| use_site().primary_color.get_untracked()),
+    );
+    let own = move || color.with(Option::is_some);
+    let toggle = move |ev| {
+        color.set(event_target_checked(&ev).then(|| picked.get_untracked()));
+    };
+    let pick = move |ev| {
+        let value = event_target_value(&ev);
+        picked.set(value.clone());
+        color.set(Some(value));
+    };
+    view! {
+        <Suspense fallback=|| ()>
+            {move || Suspend::new(async move {
+                let allowed = site.await.is_ok_and(|s| s.survey_colors);
+                allowed.then(|| view! {
+                    <div class="builder__row">
+                        <label class="switch builder__grow">
+                            <input class="switch__input" type="checkbox" role="switch"
+                                prop:checked=own on:change=toggle/>
+                            <span class="switch__track" aria-hidden="true"></span>
+                            <span class="switch__text">
+                                {t.survey_own_color}
+                                <span class="field__hint">{t.survey_own_color_hint}</span>
+                            </span>
+                        </label>
+                        <label class="field" hidden=move || !own()>
+                            <span class="field__label">{t.survey_color}</span>
+                            <input class="color-input" type="color"
+                                prop:value=move || picked.get() on:input=pick/>
+                        </label>
+                    </div>
+                })
+            })}
+        </Suspense>
     }
 }
 
@@ -333,6 +398,7 @@ fn DangerZone(key: String) -> impl IntoView {
             >
                 <ActionForm action=delete attr:class="form">
                     <input type="hidden" name="key" value=key.get_value()/>
+                    <CsrfField/>
                     <FormStatus result=delete.value()/>
                     <div class="builder__row">
                         <button type="submit" class="button button--danger"

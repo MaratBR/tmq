@@ -2,10 +2,12 @@
 
 pub mod accounts;
 pub mod bootstrap;
+pub mod color;
 pub mod config;
 pub mod crypto;
 pub mod db;
 pub mod files;
+pub mod page_cache;
 pub mod site;
 pub mod surveys;
 

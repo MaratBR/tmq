@@ -1,4 +1,4 @@
-use super::auth::use_auth;
+use super::auth::{CsrfField, use_auth};
 use super::lang_picker::{LangPicker, texts};
 use super::mode_switch::ModeSwitch;
 use super::site::use_site;
@@ -34,6 +34,7 @@ pub fn Header() -> impl IntoView {
                                         <span class="header__username header__label--wide">{user.username}</span>
                                     </a>
                                     <ActionForm action=auth.sign_out attr:class="header__form">
+                                        <CsrfField/>
                                         <button type="submit" class="header__link">
                                             {icon(SIGN_OUT)}
                                             <span class="header__label header__label--wide">{t.sign_out}</span>

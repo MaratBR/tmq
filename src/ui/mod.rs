@@ -61,11 +61,12 @@ pub fn App() -> impl IntoView {
     let t = lang.texts();
 
     view! {
-        <Html {..} lang=lang.code()/>
+        <Html {..} lang=lang.code() style=move || site::color_style(&site.primary_color.get())/>
         <Stylesheet id="leptos" href="/pkg/tmq.css"/>
         <Title text=move || site.name.get()/>
         // read back by the client, see `site.rs`
         <Meta name="application-name" content=move || site.name.get()/>
+        <Meta name="theme-color" content=move || site.primary_color.get()/>
         <Router>
             <Layout>
                 <Routes fallback=move || view! { <p class="page__empty">{t.page_not_found}</p> }>

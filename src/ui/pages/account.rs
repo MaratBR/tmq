@@ -1,6 +1,5 @@
 use crate::api::UserView;
-use crate::api::account::ChangePassword;
-use crate::ui::auth::use_auth;
+use crate::ui::auth::{CsrfField, use_auth};
 use crate::ui::form::FormStatus;
 use crate::ui::lang_picker::texts;
 use leptos::prelude::*;
@@ -29,7 +28,7 @@ fn AccountSettings(user: UserView) -> impl IntoView {
     let t = texts();
     let rename = auth.change_username;
     let delete = auth.delete_account;
-    let change_password = ServerAction::<ChangePassword>::new();
+    let change_password = auth.change_password;
     // each form's children closure takes its own copy
     let name = user.username;
     let (name_pw, name_del) = (name.clone(), name.clone());
@@ -41,6 +40,7 @@ fn AccountSettings(user: UserView) -> impl IntoView {
             <section class="account__section card">
                 <h2 class="account__heading">{t.username}</h2>
                 <ActionForm action=rename attr:class="form">
+                    <CsrfField/>
                     <label class="field">
                         <span class="field__label">{t.new_username}</span>
                         <input class="textbox" type="text" name="username"
@@ -56,6 +56,7 @@ fn AccountSettings(user: UserView) -> impl IntoView {
             <section class="account__section card">
                 <h2 class="account__heading">{t.password}</h2>
                 <ActionForm action=change_password attr:class="form">
+                    <CsrfField/>
                     // lets password managers tie the password to this account
                     <input type="text" name="username" value=name_pw
                         autocomplete="username" hidden readonly/>
@@ -80,6 +81,7 @@ fn AccountSettings(user: UserView) -> impl IntoView {
                 <h2 class="account__heading">{t.delete_account}</h2>
                 <p class="account__text">{t.delete_warning}</p>
                 <ActionForm action=delete attr:class="form">
+                    <CsrfField/>
                     // lets password managers tie the password to this account
                     <input type="text" name="username" value=name_del
                         autocomplete="username" hidden readonly/>

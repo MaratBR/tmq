@@ -102,8 +102,8 @@ impl SurveyService {
         Ok(survey)
     }
 
-    /// Survey for its creator to edit, with its number of responses.
-    /// Others get `NotFound`.
+    /// Survey for its creator to edit, with the number of responses to its
+    /// current revision. Others get `NotFound`.
     pub async fn for_editing(
         &self,
         owner: UserId,
@@ -114,13 +114,20 @@ impl SurveyService {
         Ok((survey, responses))
     }
 
+    /// When the survey's content last changed (unix ms), or `None` if there is no such
+    /// survey. Cheap: one indexed row. For HTTP cache validators.
+    pub async fn updated_at(&self, key: AccessKey) -> Result<Option<i64>, SurveyError> {
+        self.store.updated_at(key).await
+    }
+
     pub async fn list_owned(&self, owner: UserId) -> Result<Vec<SurveySummary>, SurveyError> {
         self.store.list_by_owner(owner).await
     }
 
-    /// Replace name, description, sections and questions. Flags and password
-    /// stay as they are: `new.flags` and `new.password` are ignored. Refused
-    /// with `HasResponses` once anyone answered. Others get `NotFound`.
+    /// Replace name, description and color; sections and questions go into a new
+    /// revision, so earlier responses keep the questions they answered.
+    /// Flags and password stay as they are: `new.flags` and `new.password`
+    /// are ignored. Others get `NotFound`.
     pub async fn update(
         &self,
         owner: UserId,
@@ -140,7 +147,8 @@ impl SurveyService {
         self.store.delete(survey.id).await
     }
 
-    /// Store one response. Client info is kept only as survey flags allow.
+    /// Store one response to the current revision. Client info is kept only
+    /// as survey flags allow. `Changed` if the survey was edited meanwhile.
     pub async fn submit(
         &self,
         key: AccessKey,
@@ -159,18 +167,18 @@ impl SurveyService {
                 .filter(|_| survey.flags.contains(SurveyFlags::SAVE_USER_AGENT))
                 .map(|ua| ua.chars().take(limits::USER_AGENT).collect()),
         };
-        self.store
-            .insert_response(survey.id, &client, &answers)
-            .await
+        self.store.insert_response(&survey, &client, &answers).await
     }
 
+    /// Responses to every revision, oldest first. Group them by `revision`:
+    /// answers to different revisions are not comparable.
     pub async fn responses(
         &self,
         owner: UserId,
         key: AccessKey,
     ) -> Result<Vec<Response>, SurveyError> {
         let survey = self.owned(owner, key).await?;
-        self.store.responses(&survey).await
+        self.store.responses(survey.id).await
     }
 
     /// An uploaded file, for the survey owner only.
@@ -191,6 +199,7 @@ impl SurveyService {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backend::color::Color;
     use crate::backend::files::{TestDir, test_store};
     use crate::backend::surveys::survey::tests::{choice, new_survey, number, question, upload};
     use crate::backend::surveys::{
@@ -444,7 +453,7 @@ mod tests {
         svc.delete(owner, s.access_key).await.unwrap();
         let res = svc
             .store
-            .insert_response(s.id, &ClientInfo::default(), &checked)
+            .insert_response(&s, &ClientInfo::default(), &checked)
             .await;
         assert!(res.is_err());
         assert_eq!(stored_blobs(&dir), 0);
@@ -594,17 +603,26 @@ mod tests {
         ]);
         edit.name = " Renamed ".into();
         edit.description = "new intro".into();
+        edit.color = Color::parse("#112233");
         edit.sections.push(NewSection {
             description: "more".into(),
             questions: vec![question(number(0, None, Some("9")), false)],
         });
+        let created_at = svc.updated_at(s.access_key).await.unwrap().unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         svc.update(owner, s.access_key, edit).await.unwrap();
+        assert!(svc.updated_at(s.access_key).await.unwrap().unwrap() > created_at);
+        assert_eq!(
+            svc.updated_at(AccessKey::from_db(12345)).await.unwrap(),
+            None
+        );
 
         let (loaded, responses) = svc.for_editing(owner, s.access_key).await.unwrap();
         assert_eq!(responses, 0);
         assert_eq!(loaded.id, s.id);
         assert_eq!(loaded.name, "Renamed");
         assert_eq!(loaded.description, "new intro");
+        assert_eq!(loaded.color, Color::parse("#112233"));
         // kept as they were
         assert!(loaded.has_password());
         assert_eq!(loaded.flags, SurveyFlags::WARN_DOUBLE_SUBMIT);
@@ -674,7 +692,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn update_refused_once_answered() {
+    async fn update_after_answers_starts_new_revision() {
         let Setup {
             pool,
             svc,
@@ -683,6 +701,7 @@ mod tests {
             ..
         } = setup().await;
         let s = svc.create(owner, sample()).await.unwrap();
+        assert_eq!(s.revision, 0);
         let q: Vec<_> = s.questions().cloned().collect();
         svc.submit(
             s.access_key,
@@ -694,20 +713,78 @@ mod tests {
         .unwrap();
         assert_eq!(svc.for_editing(owner, s.access_key).await.unwrap().1, 1);
 
-        let mut edit = new_survey(vec![question(K::Text, false)]);
+        let mut edit = new_survey(vec![question(K::Bool, false)]);
         edit.name = "Changed".into();
-        assert!(matches!(
-            svc.update(owner, s.access_key, edit).await,
-            Err(SurveyError::HasResponses)
-        ));
+        svc.update(owner, s.access_key, edit).await.unwrap();
 
-        // survey, answers and the file are untouched
-        let loaded = svc.get(s.access_key).await.unwrap();
-        assert_eq!(loaded.name, "Poll");
-        assert_eq!(loaded.questions().count(), 7);
+        let (loaded, current) = svc.for_editing(owner, s.access_key).await.unwrap();
+        assert_eq!(current, 0);
+        assert_eq!(loaded.revision, 1);
+        assert_eq!(loaded.name, "Changed");
+        let kinds: Vec<_> = loaded.questions().map(|q| q.kind.clone()).collect();
+        assert_eq!(kinds, [K::Bool]);
+
+        // a response to the new revision
+        let new_q = loaded.questions().next().unwrap().clone();
+        svc.submit(
+            s.access_key,
+            None,
+            vec![answer(&new_q, AnswerValue::Bool(true))],
+            ClientInfo::default(),
+        )
+        .await
+        .unwrap();
+
+        // old answers kept and read by their own questions
         let responses = svc.responses(owner, s.access_key).await.unwrap();
+        let revisions: Vec<_> = responses.iter().map(|r| r.revision).collect();
+        assert_eq!(revisions, [0, 1]);
         assert_eq!(responses[0].answers.len(), 3);
+        assert_eq!(responses[0].answers[0], hi(&q[0]));
+        assert!(matches!(
+            responses[0].answers.last().unwrap().value,
+            AnswerValue::File(_)
+        ));
+        assert_eq!(
+            responses[1].answers,
+            [answer(&new_q, AnswerValue::Bool(true))]
+        );
         assert_eq!(count(&pool, "files").await, 1);
         assert_eq!(stored_blobs(&dir), 1);
+
+        // revision 0 kept (answered), revision 1 kept (answered) + revision 2
+        svc.update(owner, s.access_key, sample()).await.unwrap();
+        assert_eq!(count(&pool, "sections").await, 2 + 1 + 2);
+        // revision 2 had no answers: replaced, not kept
+        svc.update(owner, s.access_key, sample()).await.unwrap();
+        assert_eq!(count(&pool, "sections").await, 2 + 1 + 2);
+        assert_eq!(svc.get(s.access_key).await.unwrap().revision, 3);
+
+        svc.delete(owner, s.access_key).await.unwrap();
+        for table in ["sections", "questions", "responses", "answers", "files"] {
+            assert_eq!(count(&pool, table).await, 0, "{table} not emptied");
+        }
+        assert_eq!(stored_blobs(&dir), 0);
+    }
+
+    #[tokio::test]
+    async fn answers_to_an_edited_revision_are_refused() {
+        let Setup {
+            svc, owner, dir, ..
+        } = setup().await;
+        let s = svc.create(owner, sample()).await.unwrap();
+        let q: Vec<_> = s.questions().cloned().collect();
+        // checked against revision 0, edited before stored
+        let checked = s
+            .check_answers(vec![hi(&q[0]), answer(&q[6], upload("a", 3))])
+            .unwrap();
+        svc.update(owner, s.access_key, sample()).await.unwrap();
+        let res = svc
+            .store
+            .insert_response(&s, &ClientInfo::default(), &checked)
+            .await;
+        assert!(matches!(res, Err(SurveyError::Changed)));
+        assert_eq!(stored_blobs(&dir), 0);
+        assert!(svc.responses(owner, s.access_key).await.unwrap().is_empty());
     }
 }

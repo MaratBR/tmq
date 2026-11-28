@@ -1,4 +1,5 @@
 use crate::api::admin::{AdminUserView, AdminView, SetAdmin, admin_overview};
+use crate::ui::auth::CsrfField;
 use crate::ui::form::FormStatus;
 use crate::ui::lang_picker::texts;
 use crate::ui::site::use_site;
@@ -59,6 +60,7 @@ fn Dashboard(view: AdminView, set_admin: ServerAction<SetAdmin>) -> impl IntoVie
             <section class="admin__section card">
                 <h2 class="admin__heading">{t.site_settings}</h2>
                 <ActionForm action=save attr:class="form">
+                    <CsrfField/>
                     <label class="field">
                         <span class="field__label">{t.site_name}</span>
                         <input class="textbox" type="text" name="site_name"
@@ -69,7 +71,7 @@ fn Dashboard(view: AdminView, set_admin: ServerAction<SetAdmin>) -> impl IntoVie
                         <input class="switch__input" type="checkbox" role="switch"
                             name="allow_sign_up" checked=settings.allow_sign_up/>
                         <span class="switch__track" aria-hidden="true"></span>
-                        <span class="admin__switch-text">
+                        <span class="switch__text">
                             {t.allow_sign_up}
                             <span class="field__hint">{t.allow_sign_up_hint}</span>
                         </span>
@@ -78,9 +80,24 @@ fn Dashboard(view: AdminView, set_admin: ServerAction<SetAdmin>) -> impl IntoVie
                         <input class="switch__input" type="checkbox" role="switch"
                             name="hide_from_search" checked=settings.hide_from_search/>
                         <span class="switch__track" aria-hidden="true"></span>
-                        <span class="admin__switch-text">
+                        <span class="switch__text">
                             {t.hide_from_search}
                             <span class="field__hint">{t.hide_from_search_hint}</span>
+                        </span>
+                    </label>
+                    <label class="field">
+                        <span class="field__label">{t.primary_color}</span>
+                        <input class="color-input" type="color" name="primary_color"
+                            value=settings.primary_color required/>
+                        <span class="field__hint">{t.primary_color_hint}</span>
+                    </label>
+                    <label class="switch">
+                        <input class="switch__input" type="checkbox" role="switch"
+                            name="survey_colors" checked=settings.survey_colors/>
+                        <span class="switch__track" aria-hidden="true"></span>
+                        <span class="switch__text">
+                            {t.survey_colors}
+                            <span class="field__hint">{t.survey_colors_hint}</span>
                         </span>
                     </label>
                     <FormStatus result=saved success=t.settings_saved/>
@@ -115,6 +132,7 @@ fn UserRow(user: AdminUserView, set_admin: ServerAction<SetAdmin>) -> impl IntoV
         };
         view! {
             <ActionForm action=set_admin attr:class="admin__user-form">
+                <CsrfField/>
                 <input type="hidden" name="user_id" value=user.id/>
                 <input type="hidden" name="admin" value=(!user.admin).to_string()/>
                 <button type="submit" class="button button--link"

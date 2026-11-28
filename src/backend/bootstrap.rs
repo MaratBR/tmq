@@ -134,6 +134,7 @@ fn sample(t: &SampleText, uploads: bool) -> NewSurvey {
         name: t.name.into(),
         description: t.description.into(),
         flags: SurveyFlags::WARN_DOUBLE_SUBMIT,
+        color: None,
         password: None,
         sections: vec![
             NewSection {

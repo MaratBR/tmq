@@ -106,6 +106,8 @@ pub struct User {
     pub username: Username,
     pub role: Role,
     pub(super) password_hash: PasswordHash,
+    /// Session tokens carry it; they stop working once it moves on.
+    pub(super) session_epoch: i64,
 }
 
 impl User {

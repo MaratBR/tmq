@@ -40,6 +40,8 @@ pub struct ClientInfo {
 #[derive(Debug, Clone)]
 pub struct Response {
     pub id: ResponseId,
+    /// Survey revision answered. Answers belong to its questions.
+    pub revision: u32,
     pub created_at: i64,
     pub client: ClientInfo,
     pub answers: Vec<Answer>,

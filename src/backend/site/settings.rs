@@ -1,8 +1,9 @@
 use super::error::SiteError;
+use crate::backend::color::Color;
 use std::fmt;
 
 /// Name shown as the header brand and page title: one line, trimmed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SiteName(String);
 
 impl SiteName {
@@ -34,13 +35,17 @@ impl fmt::Display for SiteName {
 }
 
 /// Current site-wide settings.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Settings {
     pub site_name: SiteName,
     /// Anyone may create an account.
     pub allow_sign_up: bool,
     /// Ask search engines not to index the site.
     pub hide_from_search: bool,
+    /// Interface accent.
+    pub primary_color: Color,
+    /// Surveys may show their own color instead of `primary_color`.
+    pub survey_colors: bool,
 }
 
 /// Settings as an admin submits them, before validation.
@@ -49,6 +54,9 @@ pub struct NewSettings {
     pub site_name: String,
     pub allow_sign_up: bool,
     pub hide_from_search: bool,
+    /// `#rrggbb`.
+    pub primary_color: String,
+    pub survey_colors: bool,
 }
 
 impl NewSettings {
@@ -57,6 +65,8 @@ impl NewSettings {
             site_name: SiteName::parse(&self.site_name)?,
             allow_sign_up: self.allow_sign_up,
             hide_from_search: self.hide_from_search,
+            primary_color: Color::parse(&self.primary_color).ok_or(SiteError::InvalidColor)?,
+            survey_colors: self.survey_colors,
         })
     }
 }

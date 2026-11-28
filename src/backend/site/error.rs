@@ -7,6 +7,9 @@ pub enum SiteError {
     /// Breaks `SiteName::parse` rules.
     #[error("invalid site name")]
     InvalidName { max: usize },
+    /// Not `#rrggbb`.
+    #[error("invalid color")]
+    InvalidColor,
     #[error("internal: {0}")]
     Internal(String),
 }

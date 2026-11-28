@@ -44,6 +44,32 @@ pub async fn require_user(state: &AppState) -> Result<(User, SessionToken), ApiE
     Ok((user, token))
 }
 
+/// Refuses a change unless `csrf` belongs to the request's session. Needed by every
+/// server fn that changes something for a signed-in user: the session cookie goes
+/// along with requests other sites trigger, the token does not.
+pub async fn check_csrf(state: &AppState, csrf: &str) -> Result<(), ApiError> {
+    let token = token()?.ok_or_else(|| ApiError::Unauthorized.reply())?;
+    if state.accounts.check_csrf(&token, csrf).await? {
+        Ok(())
+    } else {
+        let t = super::language::texts();
+        Err(ApiError::Rejected(t.err_csrf.into()).reply())
+    }
+}
+
+/// What the ui gets to know about the signed-in user.
+pub async fn user_view(
+    state: &AppState,
+    user: User,
+    token: &SessionToken,
+) -> Result<super::UserView, ApiError> {
+    Ok(super::UserView {
+        admin: user.is_admin(),
+        username: user.username.to_string(),
+        csrf: state.accounts.csrf_token(token).await?,
+    })
+}
+
 /// Signed-in admin, else `NotFound` worded as a missing page, so the admin
 /// area looks absent to everyone else.
 pub async fn require_admin(state: &AppState) -> Result<User, ApiError> {

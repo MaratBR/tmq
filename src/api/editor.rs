@@ -22,6 +22,8 @@ pub struct SurveyItem {
 pub struct SurveyDraft {
     pub name: String,
     pub description: String,
+    /// Own accent `#rrggbb`; `None` = the site's.
+    pub color: Option<String>,
     pub sections: Vec<SectionDraft>,
 }
 
@@ -64,7 +66,7 @@ pub enum KindDraft {
 pub struct EditView {
     pub key: String,
     pub draft: SurveyDraft,
-    /// Once above 0, the survey can't be changed.
+    /// Responses to the current revision. Saving then starts a new one.
     pub responses: u64,
 }
 
@@ -101,19 +103,21 @@ pub async fn survey_for_editing(key: String) -> Result<EditView, ApiError> {
 
 /// On success redirects to the new survey's editor.
 #[server(input = Json)]
-pub async fn create_survey(draft: SurveyDraft) -> Result<(), ApiError> {
+pub async fn create_survey(draft: SurveyDraft, csrf: String) -> Result<(), ApiError> {
     let state = session::state()?;
     let (user, _) = session::require_user(&state).await?;
+    session::check_csrf(&state, &csrf).await?;
     let survey = state.surveys.create(user.id, draft.try_into()?).await?;
     leptos_axum::redirect(&format!("/surveys/{}/edit", survey.access_key));
     Ok(())
 }
 
-/// Replaces the survey's content. Refused once it has responses.
+/// Replaces the survey's content as a new revision.
 #[server(input = Json)]
-pub async fn save_survey(key: String, draft: SurveyDraft) -> Result<(), ApiError> {
+pub async fn save_survey(key: String, draft: SurveyDraft, csrf: String) -> Result<(), ApiError> {
     let state = session::state()?;
     let (user, _) = session::require_user(&state).await?;
+    session::check_csrf(&state, &csrf).await?;
     let key = convert::key(&key)?;
     state
         .surveys
@@ -124,9 +128,10 @@ pub async fn save_survey(key: String, draft: SurveyDraft) -> Result<(), ApiError
 
 /// Deletes the survey with its responses. On success redirects to the list.
 #[server]
-pub async fn delete_survey(key: String) -> Result<(), ApiError> {
+pub async fn delete_survey(key: String, csrf: String) -> Result<(), ApiError> {
     let state = session::state()?;
     let (user, _) = session::require_user(&state).await?;
+    session::check_csrf(&state, &csrf).await?;
     state.surveys.delete(user.id, convert::key(&key)?).await?;
     leptos_axum::redirect("/surveys");
     Ok(())
@@ -135,6 +140,7 @@ pub async fn delete_survey(key: String) -> Result<(), ApiError> {
 #[cfg(feature = "ssr")]
 mod convert {
     use super::*;
+    use crate::backend::color::Color;
     use crate::backend::surveys::{
         AccessKey, ChoiceRules, Decimal, NewQuestion, NewSection, NewSurvey, NumberRules,
         QuestionKind, Survey, SurveyError, SurveyFlags,
@@ -194,10 +200,17 @@ mod convert {
                     questions,
                 });
             }
+            let color = match d.color {
+                None => None,
+                Some(c) => Some(Color::parse(&c).ok_or_else(|| {
+                    ApiError::Rejected(crate::api::language::texts().err_color.into()).reply()
+                })?),
+            };
             Ok(NewSurvey {
                 name: d.name,
                 description: d.description,
                 flags: SurveyFlags::empty(),
+                color,
                 password: None,
                 sections,
             })
@@ -209,6 +222,7 @@ mod convert {
             Self {
                 name: s.name,
                 description: s.description,
+                color: s.color.map(|c| c.to_string()),
                 sections: s
                     .sections
                     .into_iter()
@@ -253,6 +267,7 @@ mod convert {
             SurveyDraft {
                 name: "Poll".into(),
                 description: String::new(),
+                color: None,
                 sections: vec![SectionDraft {
                     description: String::new(),
                     questions: vec![QuestionDraft {
@@ -279,6 +294,23 @@ mod convert {
             assert_eq!(rules.min, None);
             assert_eq!(rules.max, Decimal::parse("2.5"));
             assert!(NewSurvey::try_from(draft(number("x", ""))).is_err());
+        }
+
+        #[test]
+        fn color_parses() {
+            let with = |c: &str| SurveyDraft {
+                color: Some(c.into()),
+                ..draft(KindDraft::Text)
+            };
+            assert_eq!(
+                NewSurvey::try_from(with("#A0B1C2")).unwrap().color,
+                Color::parse("#a0b1c2")
+            );
+            assert_eq!(
+                NewSurvey::try_from(draft(KindDraft::Text)).unwrap().color,
+                None
+            );
+            assert!(NewSurvey::try_from(with("red")).is_err());
         }
     }
 }

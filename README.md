@@ -124,12 +124,14 @@ src/
     crypto.rs          argon2id hashing, randomness (shared)
     bootstrap.rs       first start: default admin + sample surveys at /s/0, /s/1, /s/2
     files.rs           blob store for uploads (local dir stub)
+    color.rs           Color (#rrggbb), shared by site and survey colors
+    page_cache.rs      HTTP caching of survey pages: ETag from last edit, settings, visitor; 304
     accounts/          context: users, passwords, sessions
       user.rs          domain: Username, Password, Role, User
-      session.rs       domain: SessionToken
+      session.rs       domain: SessionToken (JWT), SigningKey, CSRF tokens
       service.rs       use cases (register, sign in, change pw, delete, roles…)
       store.rs         sqlite persistence
-    site/              context: site settings (one row, cached in memory), site counts, robots rules
+    site/              context: site settings (name, sign-ups, search, primary color), site counts, robots rules
       settings.rs      domain: Settings, SiteName, Counts
       service.rs       use cases (load, get, update, counts)
       store.rs         sqlite persistence
@@ -142,7 +144,7 @@ src/
       service.rs       use cases (create, update, open, submit, responses…)
       store.rs         sqlite persistence
   api/                 server fns: ui <-> backend boundary, typed ApiError
-    admin.rs           admin page: counts, settings, user roles (admins only)
+    admin.rs           admin page: counts, settings (incl. primary color, survey colors), user roles (admins only)
     site.rs            public site settings (name, sign-ups open)
     appearance.rs      light/dark choice (cookie)
     language.rs        request language: cookie, Accept-Language, config default
@@ -153,7 +155,7 @@ src/
     survey_editor.rs   survey editor form: sections, questions, reorder, save, delete
     question.rs        survey question controls
     lang_picker.rs     header language menu; `texts()` for the page's language
-    site.rs            site name for header and title, admin settings action
+    site.rs            site name and primary color for the shell, admin settings action
     draft.rs           unsent answers kept in the browser (localStorage, files in IndexedDB)
     answered.rs        surveys this browser answered (localStorage), for the second-response warning
     markdown.rs        safe Markdown rendering
@@ -164,7 +166,20 @@ deploy/https.sh        runs a dist folder behind Caddy (HTTPS, HTTP/2, HTTP/3)
 deploy/Caddyfile       Caddy config: local self-signed CA, port 8443
 Makefile               dev, check, dist and other tasks
 migrations/            sql schema
+docs/plans/            designs not built yet
 ```
+
+## Colors and caching
+
+Admins pick the site's primary color on the admin page; text on it turns dark or light by
+itself (`--color-on-primary` in `style/main.css`). With "Allow survey colors" on, a survey
+owner can give a survey its own color in the editor; turning it off shows every survey in the
+site color (stored survey colors are kept).
+
+Survey pages (`/s/{key}`) are sent with `Cache-Control: private, no-cache`, an `ETag` and
+`Last-Modified` (the survey's last edit). The browser revalidates on each visit and gets
+`304 Not Modified` until the survey, the site settings, the visitor's cookies or language,
+or the running server (a restart) change.
 
 ## Test
 

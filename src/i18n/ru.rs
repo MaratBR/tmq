@@ -188,6 +188,10 @@ pub static TEXTS: Texts = Texts {
     allow_sign_up_hint: "Любой может создать аккаунт.",
     hide_from_search: "Скрыть от поисковиков",
     hide_from_search_hint: "Просит поисковые системы не показывать этот сайт.",
+    primary_color: "Основной цвет",
+    primary_color_hint: "Кнопки, ссылки и выделения. Текст на нём сам становится тёмным или светлым.",
+    survey_colors: "Разрешить цвета опросов",
+    survey_colors_hint: "Авторы опросов могут задать опросу свой основной цвет.",
     save_settings: "Сохранить настройки",
     settings_saved: "Настройки сохранены.",
     role_admin: "Администратор",
@@ -198,6 +202,8 @@ pub static TEXTS: Texts = Texts {
     sign_ups_closed: "Регистрация закрыта.",
     signed_in_before: "Вы вошли как ",
     signed_in_after: ". Выйдите, чтобы войти в другой аккаунт.",
+    err_color: "Выберите цвет вида #2f5bea.",
+    err_csrf: "Страница устарела. Обновите её и попробуйте снова.",
     err_site_name: |max| {
         format!(
             "Название сайта должно быть от 1 до {max} {} в одну строку.",
@@ -219,6 +225,9 @@ pub static TEXTS: Texts = Texts {
     open_survey: "Открыть опрос",
     survey_name: "Название",
     survey_description: "Описание",
+    survey_own_color: "Свой цвет",
+    survey_own_color_hint: "Показывать опрос в этом цвете вместо цвета сайта.",
+    survey_color: "Цвет опроса",
     section_n: |n| format!("Раздел {n}"),
     section_intro: "Вступление к разделу",
     add_section: "Добавить раздел",
@@ -251,7 +260,13 @@ pub static TEXTS: Texts = Texts {
     delete_survey_warning: "Опрос и все ответы на него будут удалены навсегда. Это нельзя отменить.",
     delete_for_good: "Удалить навсегда",
     cancel: "Отмена",
-    err_survey_has_responses: "На этот опрос уже ответили, его нельзя изменить.",
+    edit_answered_warning: |n| {
+        format!(
+            "У этой версии {n} {}. Сохранение начнёт новую версию: эти ответы останутся отдельно, сравнить их с новыми не получится.",
+            count(n, "ответ", "ответа", "ответов")
+        )
+    },
+    err_survey_changed: "Опрос изменили, пока вы отвечали. Обновите страницу, чтобы ответить на новую версию.",
     q_bound_not_number: "границы должны быть числами.",
 };
 

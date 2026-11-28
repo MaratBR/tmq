@@ -54,6 +54,10 @@ tracing = { version = "0.1", optional = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"], optional = true }
 tower-http = { version = "0.6", features = ["trace", "compression-br", "compression-gzip"], optional = true }
 if-addrs = { version = "0.15", optional = true }
+httpdate = { version = "1", optional = true }
+hmac = { version = "0.12", optional = true }
+base64 = { version = "0.22", optional = true }
+serde_json = { version = "1", optional = true }
 
 [features]
 hydrate = ["leptos/hydrate", "dep:console_error_panic_hook"]
@@ -68,6 +72,10 @@ ssr = [
     "dep:sha2",
     "dep:toml",
     "dep:tracing",
+    "dep:httpdate",
+    "dep:hmac",
+    "dep:base64",
+    "dep:serde_json",
     "dep:tracing-subscriber",
     "dep:tower-http",
     "dep:if-addrs",
