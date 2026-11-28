@@ -6,3 +6,5 @@
 .data/
 /dist
 /.playwright-mcp/
+/.claude/worktrees/
+/.claude/settings.local.json
