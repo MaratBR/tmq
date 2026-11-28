@@ -8,4 +8,4 @@ mod store;
 
 pub use error::SiteError;
 pub use service::SiteService;
-pub use settings::{Counts, NewSettings, Settings, SiteName};
+pub use settings::{Counts, NewSettings, Settings, SiteName, Theme};

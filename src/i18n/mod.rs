@@ -238,6 +238,8 @@ pub struct Texts {
     pub allow_sign_up_hint: &'static str,
     pub hide_from_search: &'static str,
     pub hide_from_search_hint: &'static str,
+    pub theme: &'static str,
+    pub theme_hint: &'static str,
     pub primary_color: &'static str,
     pub primary_color_hint: &'static str,
     pub survey_colors: &'static str,
@@ -255,6 +257,7 @@ pub struct Texts {
     pub signed_in_before: &'static str,
     pub signed_in_after: &'static str,
     /// Maximum length.
+    pub err_theme: &'static str,
     pub err_site_name: fn(usize) -> String,
     pub err_color: &'static str,
     /// A change came without this session's CSRF token (old page or another site).

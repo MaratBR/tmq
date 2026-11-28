@@ -97,6 +97,7 @@ impl From<crate::backend::site::SiteError> for ApiError {
             E::NotFound => Self::NotFound(t.page_not_found.into()),
             E::InvalidName { max } => Self::Rejected((t.err_site_name)(max)),
             E::InvalidColor => Self::Rejected(t.err_color.into()),
+            E::InvalidTheme => Self::Rejected(t.err_theme.into()),
         }
         .reply()
     }

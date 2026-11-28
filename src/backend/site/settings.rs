@@ -34,6 +34,61 @@ impl fmt::Display for SiteName {
     }
 }
 
+/// Look of every page. Visitors still pick light or dark themselves.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Theme {
+    /// Flat paper cards, 2px ink borders, square corners.
+    #[default]
+    Blocky,
+    /// Wayfinding signs: white panels, sections as stops on a route line.
+    Station,
+    /// Soft and rounded: translucent panels, pill buttons, hairline fields.
+    Silk,
+    /// After Windows 11: a tinted ground, layered panels, fields underlined in the accent.
+    Pane,
+}
+
+impl Theme {
+    /// Code shown to the ui, as in `<html data-theme>`.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Blocky => "blocky",
+            Self::Station => "station",
+            Self::Silk => "silk",
+            Self::Pane => "pane",
+        }
+    }
+
+    pub fn parse(code: &str) -> Option<Self> {
+        match code {
+            "blocky" => Some(Self::Blocky),
+            "station" => Some(Self::Station),
+            "silk" => Some(Self::Silk),
+            "pane" => Some(Self::Pane),
+            _ => None,
+        }
+    }
+
+    pub(super) fn from_db(v: i64) -> Option<Self> {
+        match v {
+            0 => Some(Self::Blocky),
+            1 => Some(Self::Station),
+            2 => Some(Self::Silk),
+            3 => Some(Self::Pane),
+            _ => None,
+        }
+    }
+
+    pub(super) fn to_db(self) -> i64 {
+        match self {
+            Self::Blocky => 0,
+            Self::Station => 1,
+            Self::Silk => 2,
+            Self::Pane => 3,
+        }
+    }
+}
+
 /// Current site-wide settings.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Settings {
@@ -46,6 +101,7 @@ pub struct Settings {
     pub primary_color: Color,
     /// Surveys may show their own color instead of `primary_color`.
     pub survey_colors: bool,
+    pub theme: Theme,
 }
 
 /// Settings as an admin submits them, before validation.
@@ -57,6 +113,8 @@ pub struct NewSettings {
     /// `#rrggbb`.
     pub primary_color: String,
     pub survey_colors: bool,
+    /// Theme code, see `Theme::code`.
+    pub theme: String,
 }
 
 impl NewSettings {
@@ -67,6 +125,7 @@ impl NewSettings {
             hide_from_search: self.hide_from_search,
             primary_color: Color::parse(&self.primary_color).ok_or(SiteError::InvalidColor)?,
             survey_colors: self.survey_colors,
+            theme: Theme::parse(&self.theme).ok_or(SiteError::InvalidTheme)?,
         })
     }
 }
@@ -100,5 +159,15 @@ mod tests {
         assert!(SiteName::parse("   ").is_err());
         assert!(SiteName::parse(&"a".repeat(61)).is_err());
         assert!(SiteName::parse("two\nlines").is_err());
+    }
+
+    #[test]
+    fn theme_codes_round_trip() {
+        for theme in [Theme::Blocky, Theme::Station, Theme::Silk, Theme::Pane] {
+            assert_eq!(Theme::parse(theme.code()), Some(theme));
+            assert_eq!(Theme::from_db(theme.to_db()), Some(theme));
+        }
+        assert_eq!(Theme::parse("Station"), None);
+        assert_eq!(Theme::from_db(7), None);
     }
 }

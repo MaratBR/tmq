@@ -91,6 +91,7 @@ mod tests {
             hide_from_search: hide,
             primary_color: "#2f5bea".into(),
             survey_colors: true,
+            theme: "blocky".into(),
         }
     }
 
@@ -103,6 +104,7 @@ mod tests {
         assert!(s.hide_from_search);
         assert_eq!(s.primary_color, Color::DEFAULT_PRIMARY);
         assert!(s.survey_colors);
+        assert_eq!(s.theme, crate::backend::site::Theme::Blocky);
 
         let (site, ..) = setup(false).await;
         assert!(!site.get().hide_from_search);
@@ -114,6 +116,7 @@ mod tests {
         let changed = NewSettings {
             primary_color: "#E0A100".into(),
             survey_colors: false,
+            theme: "station".into(),
             ..new("  Team polls ", false, true)
         };
         site.update(&admin, changed).await.unwrap();
@@ -121,6 +124,7 @@ mod tests {
         assert_eq!(s.site_name.as_str(), "Team polls");
         assert_eq!(s.primary_color.to_string(), "#e0a100");
         assert!(!s.survey_colors);
+        assert_eq!(s.theme, crate::backend::site::Theme::Station);
         assert!(!s.allow_sign_up);
         assert!(s.hide_from_search);
 
@@ -147,6 +151,14 @@ mod tests {
         assert!(matches!(
             site.update(&admin, bad_color).await,
             Err(SiteError::InvalidColor)
+        ));
+        let bad_theme = NewSettings {
+            theme: "neon".into(),
+            ..new("Mine", true, false)
+        };
+        assert!(matches!(
+            site.update(&admin, bad_theme).await,
+            Err(SiteError::InvalidTheme)
         ));
         assert_eq!(site.get().site_name.as_str(), "tmq");
         assert!(matches!(site.counts(&user).await, Err(SiteError::NotFound)));

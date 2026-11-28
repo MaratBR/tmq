@@ -2,7 +2,7 @@ use crate::api::admin::{AdminUserView, AdminView, SetAdmin, admin_overview};
 use crate::ui::auth::CsrfField;
 use crate::ui::form::FormStatus;
 use crate::ui::lang_picker::texts;
-use crate::ui::site::use_site;
+use crate::ui::site::{THEMES, use_site};
 use leptos::prelude::*;
 
 /// Admins only; the server answers everyone else with the missing-page error.
@@ -84,6 +84,21 @@ fn Dashboard(view: AdminView, set_admin: ServerAction<SetAdmin>) -> impl IntoVie
                             {t.hide_from_search}
                             <span class="field__hint">{t.hide_from_search_hint}</span>
                         </span>
+                    </label>
+                    <label class="field">
+                        <span class="field__label">{t.theme}</span>
+                        <select class="textbox textbox--select" name="theme">
+                            {THEMES
+                                .map(|(code, name)| {
+                                    view! {
+                                        <option value=code selected=settings.theme == code>
+                                            {name}
+                                        </option>
+                                    }
+                                })
+                                .collect_view()}
+                        </select>
+                        <span class="field__hint">{t.theme_hint}</span>
                     </label>
                     <label class="field">
                         <span class="field__label">{t.primary_color}</span>

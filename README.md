@@ -2,7 +2,7 @@
 
 Self-hosted survey site. Make surveys, share them, read answers.
 
-Rust end to end: [Leptos](https://leptos.dev) (SSR + hydration) on [Axum](https://github.com/tokio-rs/axum), SQLite via [sqlx](https://github.com/launchbadge/sqlx). Plain CSS with BEM, themed (default theme: Blocky, light and dark).
+Rust end to end: [Leptos](https://leptos.dev) (SSR + hydration) on [Axum](https://github.com/tokio-rs/axum), SQLite via [sqlx](https://github.com/launchbadge/sqlx). Plain CSS with BEM, themed: Blocky (default), Station, Silk and Pane, each light and dark.
 
 ## Dev
 
@@ -74,7 +74,7 @@ surveys with every question kind owned by it: `/s/0` in English, `/s/1` in Chine
 until that password is changed (Account page). Change it before exposing the server.
 
 Admins get an Admin page (`/admin`): user, survey and response counts, site settings
-(site name, sign-ups on or off, hide from search engines) and the user list, where they
+(site name, sign-ups on or off, hide from search engines, theme, colors) and the user list, where they
 make other users admins or take it back. The site always keeps at least one admin.
 
 ## Config file (`tmq.toml`)
@@ -132,7 +132,7 @@ src/
       session.rs       domain: SessionToken (JWT), SigningKey, CSRF tokens
       service.rs       use cases (register, sign in, change pw, delete, roles…)
       store.rs         sqlite persistence
-    site/              context: site settings (name, sign-ups, search, primary color), site counts, robots rules
+    site/              context: site settings (name, sign-ups, search, theme, primary color), site counts, robots rules
       settings.rs      domain: Settings, SiteName, Counts
       service.rs       use cases (load, get, update, counts)
       store.rs         sqlite persistence
@@ -145,7 +145,7 @@ src/
       service.rs       use cases (create, update, open, submit, responses…)
       store.rs         sqlite persistence
   api/                 server fns: ui <-> backend boundary, typed ApiError
-    admin.rs           admin page: counts, settings (incl. primary color, survey colors), user roles (admins only)
+    admin.rs           admin page: counts, settings (incl. theme, primary color, survey colors), user roles (admins only)
     site.rs            public site settings (name, sign-ups open)
     appearance.rs      light/dark choice (cookie)
     language.rs        request language: cookie, Accept-Language, config default
@@ -156,11 +156,11 @@ src/
     survey_editor.rs   survey editor form: sections, questions, reorder, save, delete
     question.rs        survey question controls
     lang_picker.rs     header language menu; `texts()` for the page's language
-    site.rs            site name and primary color for the shell, admin settings action
+    site.rs            site name, primary color and theme for the shell, admin settings action
     draft.rs           unsent answers kept in the browser (localStorage, files in IndexedDB)
     answered.rs        surveys this browser answered (localStorage), for the second-response warning
     markdown.rs        safe Markdown rendering
-style/main.css         theme tokens (Blocky) + BEM styles
+style/main.css         BEM styles; themes Blocky (top token block); Station, Silk, Pane (end, under data-theme)
 public/fonts/          vendored webfonts (Inter, OFL), copied into the site root
 deploy/run.sh          starts a dist folder with production defaults
 deploy/https.sh        runs a dist folder behind Caddy (HTTPS, HTTP/2, HTTP/3)
@@ -170,7 +170,14 @@ migrations/            sql schema
 docs/plans/            designs not built yet
 ```
 
-## Colors and caching
+## Themes, colors and caching
+
+Admins pick the site's theme on the admin page: Blocky (flat paper cards, 2px ink borders),
+Station (signal-grey ground, borderless white panels, survey sections drawn as stops on
+a route line on wide screens), Silk (soft shadows, rounded panels, pill buttons, system font)
+or Pane (after Windows 11: a faintly tinted ground, layered panels, fields underlined in the accent, pill toggles). It is set as `<html data-theme>`; visitors still pick light
+or dark.
+
 
 Admins pick the site's primary color on the admin page; text on it turns dark or light by
 itself (`--color-on-primary` in `style/main.css`). With "Allow survey colors" on, a survey

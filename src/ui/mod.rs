@@ -61,7 +61,8 @@ pub fn App() -> impl IntoView {
     let t = lang.texts();
 
     view! {
-        <Html {..} lang=lang.code() style=move || site::color_style(&site.primary_color.get())/>
+        <Html {..} lang=lang.code() data-theme=move || site.theme.get()
+            style=move || site::color_style(&site.primary_color.get())/>
         <Stylesheet id="leptos" href="/pkg/tmq.css"/>
         <Title text=move || site.name.get()/>
         // read back by the client, see `site.rs`

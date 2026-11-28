@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-11-28T08:37:07.671Z",
+        "reason": "Operate surface: Inter is vendored with Cyrillic subsets and keeps the payload light (PRODUCT.md: not heavy); kept by design"
+      }
+    ]
+  }
+}

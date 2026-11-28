@@ -7,8 +7,10 @@ Routes are registered in `mod.rs`.
 - Show results with `FormStatus` (errors as `role="alert"`).
 - Styling: plain CSS in `style/main.css`, BEM (`block__element--modifier`), no inline styles
   (one exception: `site::color_style` sets the `--color-primary` token from data).
-  The theme (Blocky) is the token block at the top: colors as `light-dark(light, dark)`, plus borders,
-  radii, fonts. Components use only tokens, so a theme can be swapped later. Mode comes from the OS
+  Blocky (default) is the token block at the top: colors as `light-dark(light, dark)`, plus borders,
+  radii, fonts. Station, Silk and Pane sit at the end, each under `:root[data-theme="…"]`: its tokens plus
+  the few components whose shape differs. The site's theme (admin setting) is `<html data-theme>`.
+  Components use tokens; the header stays transparent (on the page ground) in every theme. Mode comes from the OS
   or `<html data-mode>` (`ModeSwitch`, cookie `tmq_mode`).
 - Every interface text comes from `lang_picker::texts()` (`crate::i18n::Texts`): add a field and
   a value in each language file, never a literal in a view. Show errors with `ApiError::message`.

@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-28T16:00:00Z",
+  "title": "Design System: tmq",
+  "extensions": {
+    "themes": [
+      { "code": "blocky", "name": "Blocky", "default": true, "selector": ":root", "signature": "Flat paper sheets, 2px ink borders, near-square corners, buttons that lift on a hard ink shadow." },
+      { "code": "station", "name": "Station", "default": false, "selector": ":root[data-theme=\"station\"]", "signature": "Swiss wayfinding: signal-grey ground, edgeless white panels, primary platform plates, a route line with a stop per section, 1px fields that become a 2px ink line on focus." }
+    ],
+    "colorMeta": {
+      "primary": { "role": "primary", "displayName": "Owner Primary", "canonical": "#2f5bea", "note": "Default only; set per site and per survey via --color-primary.", "tonalRamp": ["oklch(18% 0.07 266)", "oklch(28% 0.12 266)", "oklch(38% 0.17 266)", "oklch(48% 0.2 266)", "oklch(56% 0.21 266)", "oklch(68% 0.15 266)", "oklch(82% 0.08 266)", "oklch(94% 0.03 266)"] },
+      "on-primary": { "role": "primary", "displayName": "On Primary", "canonical": "oklch(from var(--color-primary) clamp(0.15, (0.68 - l) * 1000, 1) 0 0)", "note": "Derived: near-black on light primaries, white on dark ones." },
+      "blocky-bg": { "role": "neutral", "displayName": "Paper Ground", "canonical": "light-dark(#ecece7, #0f0f0e)", "tonalRamp": ["#0f0f0e", "#1c1c1a", "#2a2a27", "#3a3a36", "#5e5e58", "#a3a39b", "#c4c4bc", "#ecece7"] },
+      "blocky-surface": { "role": "neutral", "displayName": "Sheet", "canonical": "light-dark(#fff, #1c1c1a)" },
+      "blocky-surface-line": { "role": "neutral", "displayName": "Sheet Edge", "canonical": "light-dark(#c4c4bc, #3a3a36)" },
+      "blocky-field": { "role": "neutral", "displayName": "Field White", "canonical": "light-dark(#fff, #141413)" },
+      "blocky-line": { "role": "neutral", "displayName": "Ink", "canonical": "light-dark(#1c1c1a, #edede8)" },
+      "blocky-text": { "role": "neutral", "displayName": "Text", "canonical": "light-dark(#1c1c1a, #edede8)" },
+      "blocky-lead": { "role": "neutral", "displayName": "Lead", "canonical": "light-dark(#4f4f4a, #c4c4bc)" },
+      "blocky-muted": { "role": "neutral", "displayName": "Muted", "canonical": "light-dark(#5e5e58, #a3a39b)" },
+      "blocky-hover": { "role": "neutral", "displayName": "Hover Fill", "canonical": "light-dark(#e6e6e0, #2a2a27)" },
+      "blocky-code": { "role": "neutral", "displayName": "Code Tint", "canonical": "light-dark(#efefeb, #2e2e2b)" },
+      "station-bg": { "role": "neutral", "displayName": "Signal Grey", "canonical": "light-dark(#eceef0, #0d0f11)", "tonalRamp": ["#0d0f11", "#171a1d", "#24282c", "#2b3034", "#555c63", "#838a91", "#d5d9dd", "#eceef0"] },
+      "station-surface": { "role": "neutral", "displayName": "Panel", "canonical": "light-dark(#fff, #171a1d)" },
+      "station-surface-line": { "role": "neutral", "displayName": "Divider", "canonical": "light-dark(#d5d9dd, #2b3034)" },
+      "station-field": { "role": "neutral", "displayName": "Field", "canonical": "light-dark(#fff, #101315)" },
+      "station-line": { "role": "neutral", "displayName": "Field Edge", "canonical": "light-dark(#838a91, #737b83)", "note": "3:1 against white and the dark field." },
+      "station-ink": { "role": "neutral", "displayName": "Station Ink", "canonical": "light-dark(#15171a, #eef0f2)", "note": "Focus line, hover border, selected tile, sign band." },
+      "station-on-ink": { "role": "neutral", "displayName": "On Ink", "canonical": "light-dark(#fff, #101315)" },
+      "station-text": { "role": "neutral", "displayName": "Text", "canonical": "light-dark(#15171a, #e6e9ec)" },
+      "station-lead": { "role": "neutral", "displayName": "Lead", "canonical": "light-dark(#40464c, #c2c8cd)" },
+      "station-muted": { "role": "neutral", "displayName": "Muted", "canonical": "light-dark(#555c63, #9da5ac)" },
+      "station-hover": { "role": "neutral", "displayName": "Hover Fill", "canonical": "light-dark(#f3f4f6, #1f2326)" },
+      "station-code": { "role": "neutral", "displayName": "Code Tint", "canonical": "light-dark(#eef0f2, #24282c)" },
+      "text-strong": { "role": "neutral", "displayName": "Strong Text", "canonical": "light-dark(#000, #fff)" },
+      "error": { "role": "status", "displayName": "Error", "canonical": "light-dark(#b3261e, #ff8a80)" },
+      "on-error": { "role": "status", "displayName": "On Error", "canonical": "light-dark(#fff, #141413)" },
+      "success": { "role": "status", "displayName": "Success", "canonical": "light-dark(#1e6b34, #7dd48f)" },
+      "blocky-warning-surface": { "role": "status", "displayName": "Warning Surface", "canonical": "light-dark(#ffe6a0, #3a2f0c)" },
+      "station-warning-surface": { "role": "status", "displayName": "Warning Surface", "canonical": "light-dark(#fff1c2, #3a3010)" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Page titles; -0.03em tracking in Station; 2rem under 30rem." },
+      "headline": { "displayName": "Headline", "purpose": "Section headings in account, admin, builder; Markdown h1/h2." },
+      "title": { "displayName": "Title", "purpose": "Field and question labels." },
+      "lead": { "displayName": "Lead", "purpose": "Home lead line." },
+      "body": { "displayName": "Body", "purpose": "Prose and answers; 1.6 line height in notices and Markdown." },
+      "label": { "displayName": "Label", "purpose": "Hints, progress, counts; tabular numerals where digits align." },
+      "mono": { "displayName": "Mono", "purpose": "Inline code and the Markdown editor input." }
+    },
+    "shadows": [
+      { "name": "blocky-lift", "value": "3px 3px 0 var(--color-line)", "purpose": "Blocky only: with translate(-3px, -3px) on button and account-chip hover (real pointers); resting shadow of the language menu." },
+      { "name": "blocky-hover-ring", "value": "inset 0 0 0 1px currentColor", "purpose": "Blocky only: fields, tiles, stepper, editor, switch thicken their edge on hover." },
+      { "name": "station-focus-line", "value": "inset 0 0 0 1px var(--color-ink)", "purpose": "Station: with an ink border, a 2px ink line on focused fields." }
+    ],
+    "motion": [
+      { "name": "blocky-ease", "value": "0.14s cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Blocky state transitions; press snaps in 0.04s." },
+      { "name": "station-ease", "value": "0.16s cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Station state transitions and route stop fills." },
+      { "name": "reduced-motion", "value": "transition: none", "purpose": "All transitions off under prefers-reduced-motion." }
+    ],
+    "breakpoints": [
+      { "name": "narrow", "value": "30rem", "purpose": "max-width: smaller titles, tighter cards, header labels collapse, admin stats stack." },
+      { "name": "route", "value": "64rem", "purpose": "min-width, Station only: the route line and stops appear." }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button (Blocky)",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action; lifts on a hard ink shadow on hover, sinks on press.",
+      "html": "<button class=\"ds-button ds-button--primary\">Submit</button>",
+      "css": ".ds-button { height: 3.25rem; padding: 0 2.25rem; font: inherit; font-family: Inter, system-ui, sans-serif; font-weight: 700; border: 0; border-radius: 2px; cursor: pointer; transition: transform 0.14s cubic-bezier(0.16,1,0.3,1), box-shadow 0.14s cubic-bezier(0.16,1,0.3,1); } .ds-button--primary { background: var(--color-primary, #2f5bea); color: #fff; } .ds-button--primary:hover { transform: translate(-3px,-3px); box-shadow: 3px 3px 0 #1c1c1a; } .ds-button--primary:active { transform: none; box-shadow: none; transition-duration: 0.04s; } .ds-button:focus-visible { outline: 2px solid var(--color-primary, #2f5bea); outline-offset: 2px; }"
+    },
+    {
+      "name": "Primary Button (Station)",
+      "kind": "button",
+      "refersTo": "button-primary-station",
+      "description": "Main action; flat, darkens on hover, dims on press.",
+      "html": "<button class=\"ds-st-button\">Submit</button>",
+      "css": ".ds-st-button { height: 3rem; padding: 0 2rem; font: inherit; font-family: Inter, system-ui, sans-serif; font-weight: 700; color: #fff; background: var(--color-primary, #2f5bea); border: 0; border-radius: 4px; cursor: pointer; transition: background-color 0.16s cubic-bezier(0.22,1,0.36,1); } .ds-st-button:hover { background: color-mix(in oklab, var(--color-primary, #2f5bea), black 12%); } .ds-st-button:active { filter: brightness(0.88); } .ds-st-button:focus-visible { outline: 2px solid #15171a; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button (Blocky)",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Second action; sheet fill with an inset ink border, lifts on hover.",
+      "html": "<button class=\"ds-button-secondary\">Back</button>",
+      "css": ".ds-button-secondary { height: 3.25rem; padding: 0 2.25rem; font: inherit; font-family: Inter, system-ui, sans-serif; font-weight: 700; color: #1c1c1a; background: #fff; border: 0; border-radius: 2px; box-shadow: inset 0 0 0 2px #1c1c1a; cursor: pointer; transition: transform 0.14s, box-shadow 0.14s; } .ds-button-secondary:hover { transform: translate(-3px,-3px); box-shadow: inset 0 0 0 2px #1c1c1a, 3px 3px 0 #1c1c1a; } .ds-button-secondary:active { transform: none; box-shadow: inset 0 0 0 2px #1c1c1a; } .ds-button-secondary:focus-visible { outline: 2px solid #2f5bea; outline-offset: 2px; }"
+    },
+    {
+      "name": "Textbox (Station)",
+      "kind": "input",
+      "refersTo": "textbox-station",
+      "description": "One-line field; grey 1px edge, ink on hover, 2px ink line on focus.",
+      "html": "<input class=\"ds-st-textbox\" placeholder=\"Your answer\">",
+      "css": ".ds-st-textbox { width: 100%; height: 3rem; padding: 0 0.875rem; font: inherit; font-family: Inter, system-ui, sans-serif; color: #15171a; background: #fff; border: 1px solid #838a91; border-radius: 4px; transition: box-shadow 0.16s; } .ds-st-textbox::placeholder { color: #555c63; } .ds-st-textbox:hover { border-color: #15171a; } .ds-st-textbox:focus-visible { outline: none; border-color: #15171a; box-shadow: inset 0 0 0 1px #15171a; }"
+    },
+    {
+      "name": "Choice Tile (Station)",
+      "kind": "chip",
+      "refersTo": "choice-checked-station",
+      "description": "Radio or checkbox tile; the picked one turns ink and its mark takes the primary.",
+      "html": "<label class=\"ds-st-choice\"><input type=\"checkbox\" class=\"ds-st-choice__input\" checked><span class=\"ds-st-choice__mark\"></span>Weekly</label>",
+      "css": ".ds-st-choice { position: relative; display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; padding: 0.5rem 0.875rem; font-family: Inter, system-ui, sans-serif; font-weight: 500; color: #15171a; background: #fff; border: 1px solid #838a91; border-radius: 4px; cursor: pointer; } .ds-st-choice:hover { border-color: #15171a; } .ds-st-choice__input { position: absolute; width: 1px; height: 1px; opacity: 0; } .ds-st-choice__mark { display: flex; align-items: center; justify-content: center; width: 1.125rem; height: 1.125rem; border: 2px solid currentColor; border-radius: 2px; } .ds-st-choice:has(.ds-st-choice__input:checked) { color: #fff; background: #15171a; border-color: #15171a; } .ds-st-choice__input:checked + .ds-st-choice__mark { background: var(--color-primary, #2f5bea); border-color: var(--color-primary, #2f5bea); } .ds-st-choice__input:checked + .ds-st-choice__mark::after { content: \"\"; width: 0.375rem; height: 0.625rem; margin-top: -2px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); } .ds-st-choice:has(.ds-st-choice__input:focus-visible) { outline: 2px solid #15171a; outline-offset: 2px; }"
+    },
+    {
+      "name": "Intro Card (Station)",
+      "kind": "card",
+      "refersTo": "card-station",
+      "description": "Survey title on a white sign panel under an 8px ink band.",
+      "html": "<div class=\"ds-st-intro\"><h1 class=\"ds-st-intro__title\">Team check-in</h1><p class=\"ds-st-intro__lead\">Five short questions.</p></div>",
+      "css": ".ds-st-intro { display: flex; flex-direction: column; gap: 1rem; padding: 2rem 1.75rem; font-family: Inter, system-ui, sans-serif; background: #fff; border-top: 8px solid #15171a; border-radius: 0 0 8px 8px; } .ds-st-intro__title { margin: 0; font-size: 2.5rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; color: #15171a; } .ds-st-intro__lead { margin: 0; color: #40464c; }"
+    },
+    {
+      "name": "Section Plate (Station)",
+      "kind": "custom",
+      "refersTo": "section-number-station",
+      "description": "Platform plate for a section number; outlined ahead, filled when current or passed.",
+      "html": "<div class=\"ds-st-plates\"><span class=\"ds-st-plate ds-st-plate--on\">1</span><span class=\"ds-st-plate\">2</span></div>",
+      "css": ".ds-st-plates { display: flex; gap: 1rem; padding: 1rem; background: #eceef0; } .ds-st-plate { display: flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; font-family: Inter, system-ui, sans-serif; font-size: 1.125rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #15171a; background: #eceef0; border-radius: 4px; box-shadow: inset 0 0 0 3px var(--color-primary, #2f5bea); transition: background-color 0.16s; } .ds-st-plate--on, .ds-st-plate:hover { color: #fff; background: var(--color-primary, #2f5bea); box-shadow: none; }"
+    },
+    {
+      "name": "Header (Station)",
+      "kind": "nav",
+      "description": "Header on the page ground, no bar; primary plate beside the brand, outlined links that fill on hover.",
+      "html": "<header class=\"ds-st-header\"><a class=\"ds-st-header__brand\" href=\"#\">tmq</a><nav class=\"ds-st-header__nav\"><a class=\"ds-st-header__link\" href=\"#\">My surveys</a><a class=\"ds-st-header__link\" href=\"#\">Admin</a></nav></header>",
+      "css": ".ds-st-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4rem; padding: 0.5rem 2rem; font-family: Inter, system-ui, sans-serif; color: #15171a; background: transparent; } .ds-st-header__brand { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.125rem 0.5rem; font-size: 1.25rem; font-weight: 800; letter-spacing: -0.03em; color: inherit; text-decoration: none; border-radius: 4px; } .ds-st-header__brand::before { content: \"\"; width: 1.5rem; height: 1.5rem; background: var(--color-primary, #2f5bea); border-radius: 4px; } .ds-st-header__brand:hover { background: #fff; } .ds-st-header__nav { display: flex; gap: 0.75rem; } .ds-st-header__link { display: inline-flex; align-items: center; height: 2.5rem; padding: 0 0.75rem; font-weight: 600; color: inherit; text-decoration: none; border-radius: 4px; box-shadow: inset 0 0 0 1px #d5d9dd; transition: background-color 0.16s, box-shadow 0.16s; } .ds-st-header__link:hover { color: #000; background: #fff; box-shadow: inset 0 0 0 1px #15171a; } .ds-st-header__link:focus-visible { outline: 2px solid #15171a; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Owner's Color in a Quiet Frame",
+    "overview": "tmq is one system with two frames. Every page is built from the same BEM blocks (header, page, card, field, textbox, choice, stepper, switch, editor, upload, button, survey, builder, admin) and every component reads only theme tokens. A theme redefines the tokens on `<html data-theme>` and restyles the few components whose shape differs; markup and copy never change. Light and dark are not themes: each color token is `light-dark(light, dark)`, and `color-scheme` picks the side from the OS or the visitor's `<html data-mode>`.\n\n**Blocky** (the default, `data-theme=\"blocky\"` or absent) is flat paper on a soft edge: warm grey ground, white sheets with a 2px light edge, 2px ink borders on controls, nearly square corners, and buttons that rise off the paper on a hard ink shadow and sink back when pressed. **Station** (`data-theme=\"station\"`) is Swiss wayfinding: a cool signal-grey ground, white panels with no visible edge, square platform plates in the primary color, 1px grey fields that turn into a 2px ink line on focus, and on wide screens a survey drawn as one route line with a stop per section.\n\nBoth frames are light: one vendored variable font, no images, quiet transitions under 0.2s, and every transition switched off under `prefers-reduced-motion`. The admin's primary color, and a survey's own color when allowed, is the brand; the theme only frames it.",
+    "keyCharacteristics": [
+      "One component vocabulary, two token sets; themes are proper names (Blocky, Station), the same in every language.",
+      "`--color-primary` comes from site or survey settings; `--color-on-primary` is derived from it.",
+      "The header sits on the page ground with no bar in every theme.",
+      "Inter, weight 800 with negative tracking for titles, tabular numerals for counts.",
+      "Flat surfaces; depth comes from borders and tone, plus Blocky's hover lift."
+    ],
+    "rules": [
+      { "name": "The Owner's Color Rule", "body": "Nothing hardcodes the accent. Components read `--color-primary` and `--color-on-primary`; text on primary is never set by hand.", "section": "colors" },
+      { "name": "The Route Only Rule (Station)", "body": "In Station the primary means route and selection only: section plates, route line and stops, primary buttons, a checked tile's mark, the brand plate, the selection highlight. Focus, hover and the selected tile body use Station Ink instead.", "section": "colors" },
+      { "name": "The Heavy Top Rule", "body": "Weight 800 belongs to titles, headings, plates, the brand and the avatar. Controls use 600 to 700; prose stays at 400.", "section": "typography" },
+      { "name": "The 8px Grid Rule (Station)", "body": "Every size and gap Station sets is a multiple of 8px: 4rem header, 2.5rem links and plates, 3rem buttons and tiles, 2rem button padding, 1.5rem stops, 8px card radius.", "section": "layout" },
+      { "name": "The No Lift Rule (Station)", "body": "Station has no offset or lifting shadows. Hover darkens a fill (`color-mix` with 12% black) or inks a border; press dims to brightness 0.88.", "section": "elevation" }
+    ],
+    "dos": [
+      "**Do** style every component from tokens only, so a new theme is a token block plus a few shape overrides under `:root[data-theme=\"<code>\"]`.",
+      "**Do** read the accent from `--color-primary` and text on it from `--color-on-primary`; redeclare on-primary wherever primary is overridden.",
+      "**Do** write every color as `light-dark(light, dark)` so both modes come from one declaration.",
+      "**Do** keep the header transparent on the page ground in every theme.",
+      "**Do** keep Station sizes and gaps on the 8px grid.",
+      "**Do** give themes proper names that stay the same in every language.",
+      "**Do** keep Inter, vendored, as the only text face."
+    ],
+    "donts": [
+      "**Don't** add a header bar or header background in any theme.",
+      "**Don't** hardcode an accent color or pick text-on-primary by hand.",
+      "**Don't** use the primary in Station for focus, hover or anything but route and selection.",
+      "**Don't** use offset or lifting shadows in Station.",
+      "**Don't** add inline styles beyond the primary-color token.",
+      "**Don't** translate theme names."
+    ]
+  }
+}

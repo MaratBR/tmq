@@ -231,6 +231,7 @@ fn SectionEditor(section: SectionState, sections: RwSignal<Vec<SectionState>>) -
             </button>
         </section>
     }
+    .into_any()
 }
 
 #[component]
@@ -314,6 +315,8 @@ fn QuestionEditor(
             <ShowIfFields question sections/>
         </fieldset>
     }
+    // erased: the nested editors' view type overflows the compiler's depth limit
+    .into_any()
 }
 
 /// An earlier question a condition can depend on.

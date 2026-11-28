@@ -5,11 +5,13 @@
 -- site_name: shown as the header brand and page title
 -- primary_color: interface accent as 0xRRGGBB (default 0x2f5bea, Blocky's blue)
 -- survey_colors: 1 = surveys may show their own color instead of primary_color
+-- theme: interface look for every page, 0 = Blocky, 1 = Station, 2 = Silk, 3 = Pane
 CREATE TABLE site_settings (
     id               INTEGER PRIMARY KEY CHECK (id = 1),
     hide_from_search INTEGER NOT NULL DEFAULT 0,
     allow_sign_up    INTEGER NOT NULL DEFAULT 1,
     site_name        TEXT    NOT NULL DEFAULT 'tmq',
     primary_color    INTEGER NOT NULL DEFAULT 3103722,
-    survey_colors    INTEGER NOT NULL DEFAULT 1
+    survey_colors    INTEGER NOT NULL DEFAULT 1,
+    theme            INTEGER NOT NULL DEFAULT 0
 ) STRICT;

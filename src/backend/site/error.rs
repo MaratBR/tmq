@@ -10,6 +10,9 @@ pub enum SiteError {
     /// Not `#rrggbb`.
     #[error("invalid color")]
     InvalidColor,
+    /// Not a known theme code.
+    #[error("invalid theme")]
+    InvalidTheme,
     #[error("internal: {0}")]
     Internal(String),
 }

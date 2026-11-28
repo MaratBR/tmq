@@ -1,9 +1,10 @@
-/* Theme: Blocky
+/* Theme: Blocky (the default; Station, Silk and Pane follow at the end of this file)
    Flat paper cards on a soft edge, 2px ink borders on controls, square corners,
    one blue accent.
    Each color is light-dark(light, dark). color-scheme picks the side:
    the OS by default, or the user's choice in <html data-mode>.
-   Components below use only these tokens; another theme swaps this block. */
+   Components below use only these tokens. Another theme, picked by admins and set as
+   <html data-theme>, redefines them and restyles the few components whose shape differs. */
 /* Inter 4 (OFL), vendored in public/fonts/inter from @fontsource-variable/inter 5.3.0.
    Variable weight; the browser fetches only the subsets a page uses. */
 @font-face { font-family: Inter; font-style: normal; font-weight: 100 900; font-display: swap; src: url(/fonts/inter/inter-cyrillic-ext-wght-normal.woff2) format("woff2"); unicode-range: U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F; }
@@ -973,3 +974,666 @@ fieldset.builder__question { min-width: 0; margin: 0; gap: 1.25rem; }
 .builder__danger .builder__heading { color: var(--color-error); }
 .builder__danger > .button { align-self: flex-start; }
 .builder__text { margin: 0; line-height: 1.6; color: var(--color-muted); }
+
+/* Theme: Station, under <html data-theme="station">
+   Swiss wayfinding: a cool signal-grey ground, white panels with no visible edge, the
+   header on the ground like the rest of the page, square platform plates in the primary color,
+   1px fields that turn into a 2px ink line on focus, no lifting or offset shadows.
+   The primary color means route and selection only. On wide screens a survey's
+   sections are stops on one route line; the stop holding focus and those before it fill.
+   Sizes and gaps keep to an 8px grid. */
+:root[data-theme="station"] {
+  --color-bg: light-dark(#eceef0, #0d0f11);
+  --color-surface: light-dark(#fff, #171a1d);
+  --color-surface-line: light-dark(#d5d9dd, #2b3034);
+  --color-field: light-dark(#fff, #101315);
+  /* field borders: 3:1 against white and the dark field */
+  --color-line: light-dark(#838a91, #737b83);
+  /* focus line, selected tile, the sign band */
+  --color-ink: light-dark(#15171a, #eef0f2);
+  --color-on-ink: light-dark(#fff, #101315);
+  --color-text: light-dark(#15171a, #e6e9ec);
+  --color-text-strong: light-dark(#000, #fff);
+  --color-lead: light-dark(#40464c, #c2c8cd);
+  --color-muted: light-dark(#555c63, #9da5ac);
+  --color-code: light-dark(#eef0f2, #24282c);
+  --color-hover: light-dark(#f3f4f6, #1f2326);
+  --color-warning-surface: light-dark(#fff1c2, #3a3010);
+  --route-x: -3rem;
+  --stop: 1.5rem;
+
+  --lift: none;
+  --lift-shadow: 0 0 0 0 transparent;
+  --hover-ring: 0 0 0 0 transparent;
+  --ease: 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  --border: 1px;
+  --radius: 4px;
+  --radius-card: 8px;
+
+  scrollbar-color: var(--color-line) var(--color-bg);
+}
+:root[data-theme="station"] :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+:root[data-theme="station"] code { border-radius: 2px; }
+
+/* Header: on the page ground, no bar; a platform plate beside the brand and
+   outlined links that fill on hover */
+:root[data-theme="station"] .header { min-height: 4rem; padding: 0.5rem 2rem; }
+:root[data-theme="station"] .header__brand { display: inline-flex; align-items: center; gap: 0.5rem; letter-spacing: -0.03em; }
+:root[data-theme="station"] .header__brand::before {
+  content: "";
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  background: var(--color-primary);
+  border-radius: var(--radius);
+}
+:root[data-theme="station"] .header__brand:hover { color: var(--color-text-strong); background: var(--color-surface); }
+:root[data-theme="station"] .header__link,
+:root[data-theme="station"] .header__tools .icon-button {
+  height: 2.5rem;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-surface-line);
+}
+:root[data-theme="station"] .header__tools .icon-button { width: 2.5rem; }
+:root[data-theme="station"] .header__link:hover,
+:root[data-theme="station"] .header__tools .icon-button:hover,
+:root[data-theme="station"] .header__tools .lang[open] .lang__toggle {
+  color: var(--color-text-strong);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-ink);
+}
+:root[data-theme="station"] .header__account {
+  background: transparent;
+  border: 1px solid var(--color-surface-line);
+  transition: background-color var(--ease), border-color var(--ease);
+}
+:root[data-theme="station"] .header__account:hover {
+  transform: none;
+  box-shadow: none;
+  background: var(--color-surface);
+  border-color: var(--color-ink);
+}
+:root[data-theme="station"] .header__avatar { color: var(--color-on-ink); background: var(--color-ink); }
+:root[data-theme="station"] .lang__menu {
+  border: 1px solid var(--color-surface-line);
+  border-radius: var(--radius-card);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+@media (max-width: 30rem) {
+  :root[data-theme="station"] .header { padding: 0.5rem 1rem; }
+}
+
+/* Panels and titles */
+:root[data-theme="station"] .card { border-color: transparent; }
+:root[data-theme="station"] .card--intro {
+  border-top: 8px solid light-dark(var(--color-ink), #5c636a);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+/* a missing answer: the panel takes a full red edge */
+:root[data-theme="station"] .question--missing {
+  border-color: var(--color-error);
+  box-shadow: inset 0 0 0 1px var(--color-error);
+}
+:root[data-theme="station"] :is(.home__title, .auth__title, .account__title, .survey__title,
+  .notice__title, .admin__title, .surveys__title) { letter-spacing: -0.03em; }
+
+/* Fields: grey 1px edge, ink on hover, 2px ink line on focus */
+:root[data-theme="station"] :is(.textbox, .stepper, .editor, .color-input, .choice):hover:not(:has(:disabled)) {
+  border-color: var(--color-ink);
+}
+:root[data-theme="station"] .textbox:focus-visible,
+:root[data-theme="station"] .stepper:has(.stepper__input:focus-visible),
+:root[data-theme="station"] .editor:has(.editor__input:focus-visible) {
+  outline: none;
+  border-color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px var(--color-ink);
+}
+:root[data-theme="station"] .stepper__button:first-child { border-right-color: var(--color-surface-line); }
+:root[data-theme="station"] .stepper__button:last-child { border-left-color: var(--color-surface-line); }
+:root[data-theme="station"] .editor__bar,
+:root[data-theme="station"] .editor__tab,
+:root[data-theme="station"] .editor__foot { border-color: var(--color-surface-line); }
+:root[data-theme="station"] .editor__tab[aria-selected="true"] { color: var(--color-on-ink); background: var(--color-ink); }
+:root[data-theme="station"] .upload__zone:hover { border-color: var(--color-ink); }
+
+/* Choice tiles: the picked one turns ink, its mark takes the primary */
+:root[data-theme="station"] .choice { min-height: 3rem; }
+:root[data-theme="station"] .choice__mark { border-width: 2px; border-radius: 2px; }
+:root[data-theme="station"] .choice__mark--round { border-radius: 50%; }
+:root[data-theme="station"] .choice:has(.choice__input:checked) {
+  color: var(--color-on-ink);
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+}
+:root[data-theme="station"] .choice__input:checked + .choice__mark {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+:root[data-theme="station"] .choice__input:checked + .choice__mark::after { border-color: var(--color-on-primary); }
+:root[data-theme="station"] .choice__input:checked + .choice__mark--round::after { background: var(--color-on-primary); }
+:root[data-theme="station"] .choice:has(.choice__input:focus-visible) { outline-color: var(--color-ink); }
+
+/* Switch */
+:root[data-theme="station"] .switch__track { width: 3.5rem; height: 2rem; border-color: var(--color-line); }
+:root[data-theme="station"] .switch__track::after { top: 3px; left: 3px; width: 1.5rem; height: 1.5rem; border-radius: 2px; }
+:root[data-theme="station"] .switch__input:checked + .switch__track::after { left: calc(100% - 1.5rem - 3px); }
+:root[data-theme="station"] .switch:hover .switch__track { border-color: var(--color-ink); }
+:root[data-theme="station"] .switch__input:focus-visible + .switch__track { outline-color: var(--color-ink); }
+
+/* Buttons: flat, a shade darker on hover and press */
+:root[data-theme="station"] .button { height: 3rem; padding: 0 2rem; transition: background-color var(--ease), box-shadow var(--ease); }
+:root[data-theme="station"] .button--link { height: auto; padding: 0; }
+:root[data-theme="station"] .button--outline { height: 2.5rem; padding: 0 1rem; }
+:root[data-theme="station"] .button--primary:hover:not(:disabled) { background: color-mix(in oklab, var(--color-primary), black 12%); }
+:root[data-theme="station"] .button--danger:hover:not(:disabled) { background: color-mix(in oklab, var(--color-error), black 12%); }
+:root[data-theme="station"] :is(.button--primary, .button--danger):active:not(:disabled) { filter: brightness(0.88); }
+:root[data-theme="station"] .button--secondary { box-shadow: inset 0 0 0 1px var(--color-line); }
+:root[data-theme="station"] .button--secondary:is(:hover, :active):not(:disabled) { box-shadow: inset 0 0 0 1px var(--color-ink); }
+:root[data-theme="station"] .button--outline:hover:not(:disabled) { border-color: var(--color-ink); }
+
+/* Platform plates for section numbers */
+:root[data-theme="station"] :is(.survey__number, .builder__number) {
+  width: 2.5rem;
+  height: 2.5rem;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme="station"] .survey__number {
+  color: var(--color-text);
+  background: var(--color-bg);
+  box-shadow: inset 0 0 0 3px var(--color-primary);
+  transition: color var(--ease), background-color var(--ease);
+}
+/* plates ahead are outlined; the current one and those passed fill, like the stops */
+:root[data-theme="station"] .survey:not(:focus-within) .survey__section:first-of-type .survey__number,
+:root[data-theme="station"] .survey--paged .survey__number,
+:root[data-theme="station"] .survey__section:focus-within .survey__number,
+:root[data-theme="station"] .survey__section:has(~ :is(.survey__section, .survey__footer):focus-within) .survey__number {
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+  box-shadow: none;
+}
+
+/* Route line: each section a stop beside its plate, the footer's Submit the last one.
+   Stop centres sit 2.75rem below the top of a section (1.5rem head padding plus half
+   the 2.5rem plate) and 2.5rem below the top of the footer (1rem padding plus half the
+   3rem button). */
+@media (min-width: 64rem) {
+  :root[data-theme="station"] :is(.survey__section, .survey__footer) { position: relative; }
+  :root[data-theme="station"] .survey__footer { padding-top: 1rem; }
+  :root[data-theme="station"] .survey__section::before {
+    content: "";
+    position: absolute;
+    top: 2.75rem;
+    bottom: calc(-2 * var(--space) - 2.5rem);
+    left: calc(var(--route-x) - 2px);
+    width: 4px;
+    background: color-mix(in srgb, var(--color-primary) 35%, transparent);
+    transition: background-color var(--ease);
+  }
+  :root[data-theme="station"] :is(.survey__section, .survey__footer)::after {
+    content: "";
+    position: absolute;
+    top: calc(2.75rem - var(--stop) / 2);
+    left: calc(var(--route-x) - var(--stop) / 2);
+    width: var(--stop);
+    height: var(--stop);
+    background: var(--color-bg);
+    border: 4px solid var(--color-primary);
+    border-radius: 50%;
+    transition: background-color var(--ease);
+  }
+  /* paged modes drop the head's top padding: plate centre at 1.25rem */
+  :root[data-theme="station"] .survey--paged .survey__section::before { top: 1.25rem; bottom: calc(-2 * var(--space) - 2.5rem); }
+  :root[data-theme="station"] .survey--paged .survey__section::after { top: calc(1.25rem - var(--stop) / 2); }
+  /* the destination is square, like a terminus */
+  :root[data-theme="station"] .survey__footer::after { top: calc(2.5rem - var(--stop) / 2); border-radius: 2px; }
+  /* where you are, and where you have been */
+  :root[data-theme="station"] .survey:not(:focus-within) .survey__section:first-of-type::after,
+  :root[data-theme="station"] .survey--paged .survey__section::after,
+  :root[data-theme="station"] :is(.survey__section, .survey__footer):focus-within::after,
+  :root[data-theme="station"] .survey__section:has(~ :is(.survey__section, .survey__footer):focus-within)::after {
+    background: var(--color-primary);
+  }
+  :root[data-theme="station"] .survey__section:has(~ :is(.survey__section, .survey__footer):focus-within)::before {
+    background: var(--color-primary);
+  }
+}
+
+/* Theme: Silk, under <html data-theme="silk">
+   Quiet and rounded, after Apple's product pages: an off-white ground, white panels lifted by
+   a soft shadow instead of an edge, the system font, filled hairline fields that glow in the
+   primary on focus, pill buttons, round section numbers and an on/off switch with a round knob.
+   Hover lightens, press shrinks a little; nothing jumps or casts a hard shadow. */
+:root[data-theme="silk"] {
+  --color-bg: light-dark(#f5f5f7, #000);
+  --color-surface: light-dark(#fff, #1c1c1e);
+  --color-surface-line: light-dark(#e5e5ea, #38383a);
+  --color-field: light-dark(#f5f5f7, #2c2c2e);
+  /* field edges; ink-dark only on hover */
+  --color-line: light-dark(#d2d2d7, #48484a);
+  --color-line-strong: light-dark(#86868b, #8e8e93);
+  --color-text: light-dark(#1d1d1f, #f5f5f7);
+  --color-text-strong: light-dark(#000, #fff);
+  --color-lead: light-dark(#424245, #d1d1d6);
+  --color-muted: light-dark(#6e6e73, #98989d);
+  --color-code: light-dark(#f0f0f2, #2c2c2e);
+  --color-hover: light-dark(#ebebf0, #2c2c2e);
+  --color-warning-surface: light-dark(#fff4d6, #3a2f12);
+  --glow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 32%, transparent);
+  --panel-shadow: light-dark(0 1px 2px rgb(0 0 0 / 0.04), 0 0 0 0 transparent);
+  --pill: 980px;
+
+  --lift: none;
+  --lift-shadow: 0 0 0 0 transparent;
+  --hover-ring: 0 0 0 0 transparent;
+  --ease: 0.24s cubic-bezier(0.25, 0.1, 0.25, 1);
+  --border: 1px;
+  --radius: 12px;
+  --radius-card: 22px;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, "Segoe UI", sans-serif;
+
+  -webkit-font-smoothing: antialiased;
+}
+:root[data-theme="silk"] :focus-visible { outline: none; box-shadow: var(--glow); }
+:root[data-theme="silk"] code { border-radius: 6px; }
+
+/* Header: plain words on the ground, a soft pill behind them on hover */
+:root[data-theme="silk"] .header { padding: 0.75rem 1.5rem; }
+:root[data-theme="silk"] .header__brand { font-weight: 700; letter-spacing: -0.03em; transition: opacity var(--ease); }
+:root[data-theme="silk"] .header__brand:hover { color: inherit; background: none; opacity: 0.7; }
+:root[data-theme="silk"] .header__link,
+:root[data-theme="silk"] .header__tools .icon-button { font-weight: 500; background: transparent; border-radius: var(--pill); }
+:root[data-theme="silk"] .header__link:hover,
+:root[data-theme="silk"] .header__tools .icon-button:hover,
+:root[data-theme="silk"] .header__tools .lang[open] .lang__toggle { color: var(--color-text-strong); background: var(--color-hover); }
+:root[data-theme="silk"] .header__account {
+  font-weight: 600;
+  background: var(--color-surface);
+  border-color: transparent;
+  border-radius: var(--pill);
+  box-shadow: var(--panel-shadow);
+  transition: background-color var(--ease);
+}
+:root[data-theme="silk"] .header__account:hover { transform: none; box-shadow: var(--panel-shadow); background: var(--color-hover); }
+:root[data-theme="silk"] .header__avatar { border-radius: 50%; }
+:root[data-theme="silk"] .lang__menu {
+  padding: 0.375rem;
+  background: light-dark(rgb(255 255 255 / 0.78), rgb(44 44 46 / 0.78));
+  border: 1px solid var(--color-surface-line);
+  border-radius: 14px;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.16);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+:root[data-theme="silk"] .lang__option { border-radius: 8px; }
+
+/* Panels and titles */
+:root[data-theme="silk"] .card { border-color: transparent; box-shadow: var(--panel-shadow); }
+:root[data-theme="silk"] .card--intro { padding: 2.5rem 2rem; border-top-width: var(--border); }
+@media (max-width: 30rem) {
+  :root[data-theme="silk"] .card--intro { padding: 1.75rem 1.25rem; }
+}
+:root[data-theme="silk"] .question--missing { border-color: var(--color-error); box-shadow: inset 0 0 0 1px var(--color-error); }
+:root[data-theme="silk"] :is(.home__title, .auth__title, .account__title, .survey__title,
+  .notice__title, .admin__title, .surveys__title) { font-weight: 700; letter-spacing: -0.035em; }
+:root[data-theme="silk"] :is(.account__heading, .admin__heading, .builder__heading, .home__point-title,
+  .builder__subheading, .markdown h1, .markdown h2, .markdown h3) { font-weight: 700; }
+:root[data-theme="silk"] :is(.field__label, .question__label) { font-weight: 600; }
+:root[data-theme="silk"] .admin__stat-value { font-weight: 700; }
+:root[data-theme="silk"] .admin__role { border-radius: var(--pill); }
+
+/* Fields: filled, a hairline edge that darkens on hover and glows on focus */
+:root[data-theme="silk"] :is(.textbox, .stepper, .editor, .color-input, .choice, .button--outline) {
+  transition: border-color var(--ease), box-shadow var(--ease), background-color var(--ease);
+}
+:root[data-theme="silk"] :is(.textbox, .stepper, .editor, .color-input, .choice):hover:not(:has(:disabled)) {
+  border-color: var(--color-line-strong);
+}
+:root[data-theme="silk"] .textbox:focus-visible,
+:root[data-theme="silk"] .stepper:has(.stepper__input:focus-visible),
+:root[data-theme="silk"] .editor:has(.editor__input:focus-visible),
+:root[data-theme="silk"] .upload__zone:has(.upload__input:focus-visible) {
+  outline: none;
+  background: var(--color-surface);
+  border-color: var(--color-primary);
+  box-shadow: var(--glow);
+}
+:root[data-theme="silk"] .stepper__button:first-child { border-right-color: var(--color-line); }
+:root[data-theme="silk"] .stepper__button:last-child { border-left-color: var(--color-line); }
+/* editor tabs: a segmented control */
+:root[data-theme="silk"] .editor__bar { align-items: center; border-color: var(--color-line); }
+:root[data-theme="silk"] .editor__foot { border-color: var(--color-line); }
+:root[data-theme="silk"] .editor__tabs { gap: 2px; padding: 3px; margin: 0.375rem; background: var(--color-hover); border-radius: 9px; }
+:root[data-theme="silk"] .editor__tab { height: 2rem; font-weight: 600; border: 0; border-radius: 7px; }
+:root[data-theme="silk"] .editor__tab[aria-selected="true"] {
+  color: var(--color-text);
+  background: light-dark(#fff, #636366);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+:root[data-theme="silk"] .editor__tool { border-radius: 8px; }
+:root[data-theme="silk"] .upload__zone { border-color: var(--color-line-strong); border-radius: var(--radius-card); }
+:root[data-theme="silk"] .upload__zone:hover { background: color-mix(in srgb, var(--color-primary) 6%, transparent); }
+:root[data-theme="silk"] .upload__file { border-color: var(--color-line); border-radius: var(--radius-card); }
+:root[data-theme="silk"] .upload__badge { border-radius: 8px; }
+:root[data-theme="silk"] .upload__remove { border-left-color: var(--color-line); }
+
+/* Choice tiles: the picked one takes a primary edge and a faint tint; its mark fills */
+:root[data-theme="silk"] .choice { font-weight: 400; }
+:root[data-theme="silk"] .choice__mark { width: 1.25rem; height: 1.25rem; border: 1.5px solid var(--color-line-strong); border-radius: 6px; }
+:root[data-theme="silk"] .choice__mark--round { border-radius: 50%; }
+:root[data-theme="silk"] .choice:has(.choice__input:checked),
+:root[data-theme="silk"] .choice:has(.choice__input:checked):hover {
+  color: inherit;
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-field));
+  border-color: var(--color-primary);
+}
+:root[data-theme="silk"] .choice__input:checked + .choice__mark { background: var(--color-primary); border-color: var(--color-primary); }
+:root[data-theme="silk"] .choice__input:checked + .choice__mark::after { border-color: var(--color-on-primary); }
+:root[data-theme="silk"] .choice__input:checked + .choice__mark--round::after { background: var(--color-on-primary); }
+:root[data-theme="silk"] .choice:has(.choice__input:focus-visible) { outline: none; box-shadow: var(--glow); }
+
+/* Switch: a pill track, a white knob with a shadow */
+:root[data-theme="silk"] .switch__track {
+  width: 3.25rem;
+  height: 2rem;
+  background: light-dark(#e9e9eb, #39393d);
+  border: 0;
+  border-radius: var(--pill);
+  transition: background-color var(--ease);
+}
+:root[data-theme="silk"] .switch:hover .switch__track { box-shadow: none; }
+:root[data-theme="silk"] .switch__track::after {
+  top: 2px;
+  left: 2px;
+  width: 1.75rem;
+  height: 1.75rem;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 0.15), 0 1px 1px rgb(0 0 0 / 0.16);
+}
+:root[data-theme="silk"] .switch__input:checked + .switch__track::after { left: calc(100% - 1.75rem - 2px); background: #fff; }
+:root[data-theme="silk"] .switch__input:focus-visible + .switch__track { outline: none; box-shadow: var(--glow); }
+
+/* Buttons: pills that brighten on hover and shrink a touch when pressed */
+:root[data-theme="silk"] .button {
+  height: 2.75rem;
+  padding: 0 1.5rem;
+  font-weight: 500;
+  border-radius: var(--pill);
+  transition: background-color var(--ease), transform 0.1s ease, filter var(--ease);
+}
+:root[data-theme="silk"] .button--link { height: auto; padding: 0; color: var(--color-primary); border-radius: 0; }
+:root[data-theme="silk"] .button--link:hover { text-decoration-color: currentColor; }
+:root[data-theme="silk"] .button--outline { height: 2.5rem; padding: 0 1.125rem; border-color: var(--color-line); }
+:root[data-theme="silk"] .button--outline:hover:not(:disabled) { border-color: var(--color-line-strong); }
+:root[data-theme="silk"] .button--secondary,
+:root[data-theme="silk"] .button--secondary:hover:not(:disabled),
+:root[data-theme="silk"] .button--secondary:active:not(:disabled) { background: var(--color-hover); box-shadow: none; }
+@media (hover: hover) {
+  :root[data-theme="silk"] :is(.button--primary, .button--danger):hover:not(:disabled) { filter: brightness(1.08); }
+  :root[data-theme="silk"] .button--secondary:hover:not(:disabled) { background: var(--color-surface-line); }
+}
+:root[data-theme="silk"] .button:active:not(:disabled):not(.button--link) { transform: scale(0.97); }
+:root[data-theme="silk"] .button:focus-visible { box-shadow: var(--glow); }
+:root[data-theme="silk"] .icon-button { border-radius: var(--pill); }
+
+/* Section numbers: small round badges */
+:root[data-theme="silk"] :is(.survey__number, .builder__number) {
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: 1rem;
+  font-weight: 600;
+  border-radius: 50%;
+}
+
+/* Theme: Pane, under <html data-theme="pane">
+   After Windows 11: a soft grey ground faintly tinted by the primary color, layered panels
+   with a hairline edge and a whisper of shadow, 4px controls and 8px panels, the Segoe UI
+   Variable font where it exists. Fields carry a darker bottom stroke that turns into the
+   primary on focus; picked items show a short primary pill on their left edge; switches are
+   pills whose knob grows on hover. Hover tints a shade, press dims; nothing lifts. */
+:root[data-theme="pane"] {
+  --color-bg: light-dark(#f3f3f3, #202020);
+  --color-surface: light-dark(#fbfbfb, #2b2b2b);
+  --color-surface-line: light-dark(#e5e5e5, #3a3a3a);
+  --color-field: light-dark(#fff, #323232);
+  --color-field-hover: light-dark(#f9f9f9, #383838);
+  --color-field-focus: light-dark(#fff, #1f1f1f);
+  /* control edges; the strong one is a field's bottom stroke, 3:1 against the field */
+  --color-line: light-dark(#e0e0e0, #404040);
+  --color-line-strong: light-dark(#868686, #9a9a9a);
+  /* a standard button's darker bottom edge */
+  --color-control-edge: light-dark(#cccccc, #2e2e2e);
+  --color-control: light-dark(#fefefe, #373737);
+  --color-control-hover: light-dark(#f6f6f6, #3d3d3d);
+  --color-control-press: light-dark(#f3f3f3, #323232);
+  --color-text: light-dark(#1b1b1b, #fff);
+  --color-text-strong: light-dark(#000, #fff);
+  --color-lead: light-dark(#424242, #d6d6d6);
+  --color-muted: light-dark(#5f5f5f, #a8a8a8);
+  --color-code: light-dark(#f0f0f0, #383838);
+  --color-hover: light-dark(#eaeaea, #383838);
+  --color-error: light-dark(#c42b1c, #ff99a4);
+  --color-success: light-dark(#0f7b0f, #6ccb5f);
+  --color-warning-surface: light-dark(#fff4ce, #433519);
+  --card-shadow: 0 2px 4px light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0.26));
+  --flyout-shadow: 0 8px 16px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.26));
+  --focus: 2px solid var(--color-text-strong);
+  --pill: 999px;
+
+  --lift: none;
+  --lift-shadow: 0 0 0 0 transparent;
+  --hover-ring: 0 0 0 0 transparent;
+  --ease: 0.167s cubic-bezier(0, 0, 0, 1);
+  --border: 1px;
+  --radius: 4px;
+  --radius-card: 8px;
+  --font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", Inter, system-ui, sans-serif;
+
+  /* Mica: the ground takes a faint wash of the primary color */
+  background:
+    radial-gradient(120% 70% at 0 0, color-mix(in srgb, var(--color-primary) 10%, transparent), transparent 70%),
+    radial-gradient(90% 60% at 100% 100%, color-mix(in srgb, var(--color-primary) 6%, transparent), transparent 70%)
+    var(--color-bg);
+  /* every layer sized to the viewport, so a short page does not tile it */
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+:root[data-theme="pane"] :focus-visible { outline: var(--focus); outline-offset: 1px; }
+:root[data-theme="pane"] code { border-radius: var(--radius); }
+
+/* Header: plain words on the ground, a subtle fill behind them on hover */
+:root[data-theme="pane"] .header { padding: 0.75rem 1.5rem; }
+:root[data-theme="pane"] .header__brand { font-weight: 600; letter-spacing: -0.01em; }
+:root[data-theme="pane"] .header__brand:hover { color: inherit; background: var(--color-hover); }
+:root[data-theme="pane"] .header__link,
+:root[data-theme="pane"] .header__tools .icon-button { font-weight: 400; background: transparent; }
+:root[data-theme="pane"] .header__link:hover,
+:root[data-theme="pane"] .header__tools .icon-button:hover,
+:root[data-theme="pane"] .header__tools .lang[open] .lang__toggle { color: var(--color-text-strong); background: var(--color-hover); }
+:root[data-theme="pane"] .header__account {
+  font-weight: 600;
+  background: var(--color-control);
+  border-color: var(--color-line);
+  border-bottom-color: var(--color-control-edge);
+  transition: background-color var(--ease);
+}
+:root[data-theme="pane"] .header__account:hover { transform: none; box-shadow: none; background: var(--color-control-hover); }
+:root[data-theme="pane"] .header__avatar { font-weight: 600; border-radius: 50%; }
+
+/* Menus: an acrylic flyout; the current option carries the pill */
+:root[data-theme="pane"] .lang__menu {
+  padding: 0.25rem;
+  background: light-dark(rgb(252 252 252 / 0.85), rgb(44 44 44 / 0.9));
+  border-color: var(--color-surface-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--flyout-shadow);
+  backdrop-filter: saturate(150%) blur(30px);
+}
+:root[data-theme="pane"] .lang__option { position: relative; padding-left: 0.875rem; }
+:root[data-theme="pane"] .lang__option[aria-current="true"] { font-weight: 400; background: var(--color-hover); }
+
+/* the selection pill: a short rounded bar in the primary on an item's left edge */
+:root[data-theme="pane"] :is(.lang__option[aria-current="true"], .choice:has(.choice__input:checked))::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0.1875rem;
+  width: 3px;
+  height: 1rem;
+  margin-top: -0.5rem;
+  background: var(--color-primary);
+  border-radius: 2px;
+}
+
+/* Panels and titles */
+:root[data-theme="pane"] .card { border-color: var(--color-surface-line); box-shadow: var(--card-shadow); }
+:root[data-theme="pane"] .card--intro { border-top: var(--border) solid var(--color-surface-line); }
+:root[data-theme="pane"] .question--missing { border-color: var(--color-error); box-shadow: inset 0 0 0 1px var(--color-error), var(--card-shadow); }
+:root[data-theme="pane"] :is(.home__title, .auth__title, .account__title, .survey__title,
+  .notice__title, .admin__title, .surveys__title) { font-weight: 600; letter-spacing: -0.01em; }
+:root[data-theme="pane"] :is(.account__heading, .admin__heading, .builder__heading, .home__point-title,
+  .builder__subheading, .markdown h1, .markdown h2, .markdown h3) { font-weight: 600; letter-spacing: 0; }
+:root[data-theme="pane"] :is(.field__label, .question__label, .admin__user-name, .surveys__name) { font-weight: 600; }
+:root[data-theme="pane"] .admin__stat-value { font-weight: 600; }
+
+/* Fields: a hairline box over a darker bottom stroke; focus turns the stroke into a 2px primary line */
+:root[data-theme="pane"] :is(.textbox, .stepper, .editor, .color-input) {
+  border-color: var(--color-line);
+  border-bottom-color: var(--color-line-strong);
+  transition: background-color var(--ease), box-shadow var(--ease);
+}
+:root[data-theme="pane"] :is(.textbox, .stepper, .editor, .color-input):hover:not(:has(:disabled)) { background: var(--color-field-hover); }
+:root[data-theme="pane"] .textbox:focus,
+:root[data-theme="pane"] .stepper:has(.stepper__input:focus),
+:root[data-theme="pane"] .editor:has(.editor__input:focus) {
+  outline: none;
+  background: var(--color-field-focus);
+  border-bottom-color: var(--color-primary);
+  box-shadow: inset 0 -1px 0 var(--color-primary);
+}
+:root[data-theme="pane"] .stepper__button:first-child { border-right-color: var(--color-line); }
+:root[data-theme="pane"] .stepper__button:last-child { border-left-color: var(--color-line); }
+:root[data-theme="pane"] .stepper__button:active { color: var(--color-muted); background: var(--color-hover); }
+/* editor tabs: words, the picked one bold over a short primary bar */
+:root[data-theme="pane"] :is(.editor__bar, .editor__foot) { border-color: var(--color-line); }
+:root[data-theme="pane"] .editor__tab { position: relative; font-weight: 400; color: var(--color-muted); border: 0; }
+:root[data-theme="pane"] .editor__tab:hover { color: var(--color-text); }
+:root[data-theme="pane"] .editor__tab[aria-selected="true"] { font-weight: 600; color: var(--color-text); background: none; }
+:root[data-theme="pane"] .editor__tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 0.25rem;
+  left: 50%;
+  width: 1rem;
+  height: 3px;
+  margin-left: -0.5rem;
+  background: var(--color-primary);
+  border-radius: 2px;
+}
+:root[data-theme="pane"] .editor__tool { border-radius: var(--radius); }
+:root[data-theme="pane"] .upload__zone { border-color: var(--color-line-strong); border-radius: var(--radius-card); }
+:root[data-theme="pane"] .upload__zone:has(.upload__input:focus-visible) { outline: var(--focus); outline-offset: 1px; }
+:root[data-theme="pane"] .upload__file { border-color: var(--color-line); border-radius: var(--radius-card); }
+:root[data-theme="pane"] .upload__badge { border-radius: var(--radius); }
+:root[data-theme="pane"] .upload__remove { border-left-color: var(--color-line); }
+
+/* Choice tiles: a quiet row; the picked one takes a faint primary tint and the pill */
+:root[data-theme="pane"] .choice {
+  font-weight: 400;
+  border-color: var(--color-line);
+  transition: background-color var(--ease);
+}
+:root[data-theme="pane"] .choice:hover:not(:has(.choice__input:disabled)) { background: var(--color-field-hover); }
+:root[data-theme="pane"] .choice:has(.choice__input:checked),
+:root[data-theme="pane"] .choice:has(.choice__input:checked):hover {
+  color: inherit;
+  background: color-mix(in srgb, var(--color-primary) 9%, var(--color-field));
+  border-color: color-mix(in srgb, var(--color-primary) 40%, var(--color-line));
+}
+:root[data-theme="pane"] .choice:has(.choice__input:focus-visible) { outline: var(--focus); outline-offset: 1px; }
+:root[data-theme="pane"] .choice__mark {
+  width: 1.25rem;
+  height: 1.25rem;
+  background: light-dark(rgb(0 0 0 / 0.02), rgb(0 0 0 / 0.1));
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius);
+  transition: background-color var(--ease), border-color var(--ease);
+}
+:root[data-theme="pane"] .choice__mark--round { border-radius: 50%; }
+:root[data-theme="pane"] .choice__input:checked + .choice__mark { background: var(--color-primary); border-color: var(--color-primary); }
+:root[data-theme="pane"] .choice__input:checked + .choice__mark::after { border-color: var(--color-on-primary); border-width: 0 2px 2px 0; }
+:root[data-theme="pane"] .choice__input:checked + .choice__mark--round::after { width: 0.5rem; height: 0.5rem; background: var(--color-on-primary); }
+:root[data-theme="pane"] .choice:hover .choice__input:checked + .choice__mark--round::after { width: 0.625rem; height: 0.625rem; }
+
+/* Switch: a pill with a small knob that grows on hover and slides over when on */
+:root[data-theme="pane"] .switch__track {
+  width: 2.5rem;
+  height: 1.25rem;
+  background: light-dark(rgb(0 0 0 / 0.02), rgb(0 0 0 / 0.1));
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--pill);
+}
+:root[data-theme="pane"] .switch:hover .switch__track { box-shadow: none; background: var(--color-hover); }
+:root[data-theme="pane"] .switch__track::after {
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  background: var(--color-lead);
+  border-radius: 50%;
+  transition: left var(--ease), top var(--ease), width var(--ease), height var(--ease);
+}
+:root[data-theme="pane"] .switch:hover .switch__track::after { top: 2px; left: 2px; width: 14px; height: 14px; }
+:root[data-theme="pane"] .switch__input:checked + .switch__track { background: var(--color-primary); border-color: var(--color-primary); }
+:root[data-theme="pane"] .switch__input:checked + .switch__track::after { left: calc(100% - 12px - 3px); background: var(--color-on-primary); }
+:root[data-theme="pane"] .switch:hover .switch__input:checked + .switch__track::after { left: calc(100% - 14px - 2px); }
+:root[data-theme="pane"] .switch__input:focus-visible + .switch__track { outline: var(--focus); outline-offset: 1px; }
+
+/* Buttons: compact, a darker bottom edge; hover tints, press dims the label */
+:root[data-theme="pane"] .button {
+  height: 2.5rem;
+  padding: 0 1.25rem;
+  font-weight: 400;
+  transition: background-color var(--ease), color var(--ease), text-decoration-color var(--ease);
+}
+:root[data-theme="pane"] .button--link { height: auto; padding: 0; font-weight: 600; }
+:root[data-theme="pane"] :is(.button--primary, .button--danger),
+:root[data-theme="pane"] :is(.button--primary, .button--danger):is(:hover, :active):not(:disabled) {
+  transform: none;
+  box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.25);
+}
+:root[data-theme="pane"] .button--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 90%, var(--color-bg)); }
+:root[data-theme="pane"] .button--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--color-error) 90%, var(--color-bg)); }
+:root[data-theme="pane"] .button--primary:active:not(:disabled) {
+  color: color-mix(in srgb, var(--color-on-primary) 80%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 80%, var(--color-bg));
+}
+:root[data-theme="pane"] .button--danger:active:not(:disabled) {
+  color: color-mix(in srgb, var(--color-on-error) 80%, transparent);
+  background: color-mix(in srgb, var(--color-error) 80%, var(--color-bg));
+}
+:root[data-theme="pane"] :is(.button--secondary, .button--outline),
+:root[data-theme="pane"] :is(.button--secondary, .button--outline):is(:hover, :active):not(:disabled) {
+  color: var(--color-text);
+  background: var(--color-control);
+  border: 1px solid var(--color-line);
+  border-bottom-color: var(--color-control-edge);
+  transform: none;
+  box-shadow: none;
+}
+:root[data-theme="pane"] :is(.button--secondary, .button--outline):hover:not(:disabled) { background: var(--color-control-hover); }
+:root[data-theme="pane"] :is(.button--secondary, .button--outline):active:not(:disabled) {
+  color: var(--color-muted);
+  background: var(--color-control-press);
+  border-bottom-color: var(--color-line);
+}
+:root[data-theme="pane"] .button--outline { height: 2.25rem; padding: 0 1rem; }
+
+/* Section numbers: small rounded badges */
+:root[data-theme="pane"] :is(.survey__number, .builder__number) {
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: 1rem;
+  font-weight: 600;
+  border-radius: 6px;
+}
