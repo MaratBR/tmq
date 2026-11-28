@@ -34,6 +34,29 @@ pub struct QuestionView {
     pub required: bool,
     pub text: String,
     pub description: String,
+    /// Shown only while all match; empty = always. A hidden question is not required, and
+    /// the server drops its answer.
+    pub show_if: Vec<ConditionView>,
+}
+
+/// An earlier question's answer that a question needs to show. Also used by the editor.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ConditionView {
+    /// Survey-wide index (from 0, display order) of an earlier choice, switch or number
+    /// question.
+    pub source: usize,
+    pub when: WhenView,
+}
+
+/// Fits the source's kind. A hidden or unanswered source never matches.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum WhenView {
+    /// Choice: any of these options picked (bit i = option i).
+    Picked(u64),
+    /// Switch: in this state.
+    Switch(bool),
+    /// Number: answered and within the bounds (inclusive). Decimal text, empty for none.
+    Range { min: String, max: String },
 }
 
 impl QuestionView {
@@ -127,8 +150,8 @@ pub async fn submit_survey(data: MultipartData) -> Result<(), ApiError> {
 mod convert {
     use super::*;
     use crate::backend::surveys::{
-        AccessKey, Answer, AnswerProblem, AnswerValue, Decimal, Invalid, Question, QuestionKind,
-        Survey, SurveyError, SurveyFlags, Upload, limits,
+        AccessKey, Answer, AnswerProblem, AnswerValue, Condition, Decimal, Invalid, Question,
+        QuestionKind, Survey, SurveyError, SurveyFlags, Upload, When, limits,
     };
     use std::collections::HashMap;
 
@@ -279,6 +302,24 @@ mod convert {
                 required: q.required,
                 text: q.text,
                 description: q.description,
+                show_if: q.show_if.into_iter().map(Into::into).collect(),
+            }
+        }
+    }
+
+    impl From<Condition> for ConditionView {
+        fn from(c: Condition) -> Self {
+            let text = |d: Option<Decimal>| d.map(|d| d.to_string()).unwrap_or_default();
+            Self {
+                source: c.source,
+                when: match c.when {
+                    When::Picked(mask) => WhenView::Picked(mask),
+                    When::Switch(on) => WhenView::Switch(on),
+                    When::Range { min, max } => WhenView::Range {
+                        min: text(min),
+                        max: text(max),
+                    },
+                },
             }
         }
     }

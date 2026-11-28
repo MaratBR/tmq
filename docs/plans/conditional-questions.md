@@ -1,6 +1,6 @@
 # Plan: conditional questions ("show only if")
 
-Not built yet. A question can be shown only when an earlier question's answer matches.
+A question can be shown only when an earlier question's answer matches.
 Only discrete questions can be depended on: choice, switch, number.
 
 ## Findings that shape the design
@@ -17,19 +17,29 @@ Only discrete questions can be depended on: choice, switch, number.
 - The answer page already recomputes state on every `input`/`change` (`on_edit`), and
   `draft::restore` fires those events. Visibility hooks into the same path.
 
-## Model: one condition per question, on one earlier question
+## Model: a list of conditions per question, all must match
 
-- At most one `ShowIf` per question. There are no AND/OR lists: chains (A → B → C)
-  give "AND along a path".
+Built: domain (`backend/surveys/survey.rs`), `conditions` table, api views (`ConditionView`),
+answer page (`ui/question.rs::shown`, initial state rendered on the server for a blank form) and
+editor ("Show only if"). Sample `/s/3` uses it. The sections below are the original plan; where
+they differ from the code, the code wins (several conditions per question, own table, plain
+`hidden` instead of a disabled fieldset: hidden fields are removed from the submitted FormData).
+
+- `show_if: Vec<Condition>` (at most `limits::CONDITIONS`), each on one earlier question.
+  The question shows only when **every** condition matches (AND across questions; a choice
+  condition's option set gives OR within one question). Empty = always shown.
 - The match depends on the source's kind:
-  - choice: shown if **any** of a set of options is picked. The set is a bitmask in one
-    INTEGER and covers both "is X" and "is X or Y".
+  - choice: shown if **any** of a set of options is picked (bitmask).
   - switch: shown if on, or shown if off.
   - number: shown if answered and `min <= value <= max`. Both bounds are inclusive and
-    either may be open.
-- **Hidden means unanswered.** A question is visible if it has no condition, or if its
-  source is visible and the source's answer matches. A hidden or unanswered source never
-  matches, even for "switch off", so hidden B hides C.
+    either may be open (both open = "answered").
+- **Hidden means unanswered.** A hidden or unanswered source never matches, even for
+  "switch off", so hidden B hides C. A hidden question is never required and its answer
+  is dropped (a hidden switch stores nothing).
+
+The schema below assumed one condition per question. With a list, store conditions in
+their own table instead: `question_conditions(question_id, source, show_value, show_max)`,
+`source` being the survey-wide index.
 
 ### Schema (edit `migrations/0002_surveys.sql` in place, `questions` table)
 

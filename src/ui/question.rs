@@ -2,7 +2,7 @@
 //! named by `QuestionView::field`, so the form also submits before hydration.
 //! Values set from code fire the usual event (`draft::notify`), so the draft sees them.
 
-use crate::api::survey::{KindView, QuestionView};
+use crate::api::survey::{KindView, QuestionView, WhenView};
 use crate::ui::draft::notify;
 use crate::ui::lang_picker::texts;
 use crate::ui::markdown;
@@ -35,6 +35,56 @@ pub fn lacks_answer(question: &QuestionView, data: &FormData) -> bool {
         }
         // a required switch must be on
         _ => question.required && given == 0,
+    }
+}
+
+/// Which of `questions` (the whole survey, in order) show, given each field's text values
+/// (`values(field)`; none for a fresh form). The server's rule: a question shows while all
+/// its conditions match, and a hidden or unanswered source never matches. Numbers compare
+/// as `f64`; the server decides exactly.
+pub fn shown(questions: &[&QuestionView], values: impl Fn(&str) -> Vec<String>) -> Vec<bool> {
+    let mut shown = Vec::with_capacity(questions.len());
+    for q in questions {
+        let on = q.show_if.iter().all(|c| {
+            shown.get(c.source).copied().unwrap_or(false)
+                && questions
+                    .get(c.source)
+                    .is_some_and(|source| matches(&c.when, &values(&source.field())))
+        });
+        shown.push(on);
+    }
+    shown
+}
+
+/// Text values of each field in `data`, for `shown`.
+pub fn form_values(data: &FormData) -> impl Fn(&str) -> Vec<String> {
+    |field| {
+        data.get_all(field)
+            .iter()
+            .filter_map(|v| v.as_string())
+            .collect()
+    }
+}
+
+/// `values`: the fields of a source that shows, so they are its answer.
+fn matches(when: &WhenView, values: &[String]) -> bool {
+    match when {
+        // values are option indexes
+        WhenView::Picked(mask) => values.iter().any(|v| {
+            v.parse::<u32>()
+                .ok()
+                .and_then(|i| 1u64.checked_shl(i))
+                .is_some_and(|bit| mask & bit != 0)
+        }),
+        // an absent field is a switch left off
+        WhenView::Switch(on) => !values.is_empty() == *on,
+        WhenView::Range { min, max } => {
+            let number = |s: &str| s.trim().parse::<f64>().ok();
+            let Some(value) = values.first().and_then(|v| number(v)) else {
+                return false;
+            };
+            number(min).is_none_or(|min| value >= min) && number(max).is_none_or(|max| value <= max)
+        }
     }
 }
 

@@ -55,6 +55,7 @@ A survey's link `/s/<key>` takes optional query parameters:
 
 For embedding, `/s/<key>?mode=slides&focus=1` in an `<iframe>` works down to about 320px wide.
 Paged modes need the page script; without it the first step shows and the rest stay hidden.
+Conditional questions also need it: without it, those waiting for an earlier answer stay hidden.
 
 ## Config (env)
 
@@ -69,7 +70,7 @@ Paged modes need the page script; without it the first step shows and the rest s
 | `TMQ_CONFIG` | `tmq.toml` | Config file. Optional unless this var is set. |
 
 First start on an empty database creates user `admin` with password `admin` and role admin, and sample
-surveys with every question kind owned by it: `/s/0` in English, `/s/1` in Chinese, `/s/2` in Russian. The server logs a warning on each start
+surveys with every question kind owned by it: `/s/0` in English, `/s/1` in Chinese, `/s/2` in Russian, and `/s/3` (English) with conditional questions. The server logs a warning on each start
 until that password is changed (Account page). Change it before exposing the server.
 
 Admins get an Admin page (`/admin`): user, survey and response counts, site settings
@@ -122,7 +123,7 @@ src/
     config.rs          tmq.toml
     db.rs              connect + migrate
     crypto.rs          argon2id hashing, randomness (shared)
-    bootstrap.rs       first start: default admin + sample surveys at /s/0, /s/1, /s/2
+    bootstrap.rs       first start: default admin + sample surveys at /s/0 to /s/3
     files.rs           blob store for uploads (local dir stub)
     color.rs           Color (#rrggbb), shared by site and survey colors
     page_cache.rs      HTTP caching of survey pages: ETag from last edit, settings, visitor; 304

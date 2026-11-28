@@ -197,6 +197,10 @@ pub struct Texts {
     pub q_option_text: fn(usize) -> String,
     /// Number of options.
     pub q_picks: fn(usize) -> String,
+    /// Part of `err_question`.
+    pub q_show_if_source: &'static str,
+    pub q_show_if_value: &'static str,
+    pub q_show_if_count: fn(usize) -> String,
 
     // answers; numbers are question numbers or maximums
     pub err_answered_twice: &'static str,
@@ -299,6 +303,20 @@ pub struct Texts {
     pub minimum: &'static str,
     pub maximum: &'static str,
     pub no_limit_hint: &'static str,
+    pub show_if: &'static str,
+    pub show_if_hint: &'static str,
+    /// Label of the condition's question picker.
+    pub show_if_source: &'static str,
+    pub pick_question: &'static str,
+    /// Question number and text, in the condition's question picker.
+    pub question_n_text: fn(usize, &str) -> String,
+    pub show_if_any_of: &'static str,
+    pub switch_state: &'static str,
+    pub switched_on: &'static str,
+    pub switched_off: &'static str,
+    pub show_if_range_hint: &'static str,
+    pub add_condition: &'static str,
+    pub remove_condition: &'static str,
     pub add_question: &'static str,
     pub remove_question: &'static str,
     pub move_up: &'static str,

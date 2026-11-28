@@ -24,6 +24,8 @@ pub mod limits {
     /// Bitmask answers must fit a positive i64.
     pub const OPTIONS: usize = 63;
     pub const OPTION_TEXT: usize = 200;
+    /// Conditions on one question.
+    pub const CONDITIONS: usize = 10;
     /// Most decimal places a number question may allow.
     pub const DECIMALS: u8 = 6;
     pub const TEXT_ANSWER: usize = 10_000;
@@ -204,6 +206,71 @@ impl ChoiceRules {
     }
 }
 
+/// Part of a question's `show_if`: an earlier question's answer must match.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Condition {
+    /// Survey-wide index (from 0, display order) of an earlier choice,
+    /// switch or number question. An index, not an id: drafts have no
+    /// ids, and every edit puts questions in a new revision.
+    pub source: usize,
+    pub when: When,
+}
+
+/// What a condition's source answer must be. Fits the source's kind.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum When {
+    /// Choice: any of these picked (bit i = option i).
+    Picked(u64),
+    /// Switch: in this state.
+    Switch(bool),
+    /// Number: answered and inside the bounds (inclusive, either open),
+    /// at the source's scale.
+    Range {
+        min: Option<Decimal>,
+        max: Option<Decimal>,
+    },
+}
+
+impl When {
+    /// Check against the source's kind; put number bounds at its scale.
+    fn validate(&mut self, source: &QuestionKind) -> Result<(), QuestionProblem> {
+        use QuestionProblem::ShowIfValue;
+        match (self, source) {
+            (When::Picked(mask), QuestionKind::Choice(rules)) => {
+                if *mask == 0 || *mask >> rules.options.len() != 0 {
+                    return Err(ShowIfValue);
+                }
+            }
+            (When::Switch(_), QuestionKind::Bool) => {}
+            (When::Range { min, max }, QuestionKind::Number(rules)) => {
+                for bound in [&mut *min, &mut *max].into_iter().flatten() {
+                    *bound = bound.rescale(rules.decimals).ok_or(ShowIfValue)?;
+                }
+                if let (Some(min), Some(max)) = (min, max)
+                    && min > max
+                {
+                    return Err(ShowIfValue);
+                }
+            }
+            _ => return Err(QuestionProblem::ShowIfSource),
+        }
+        Ok(())
+    }
+
+    /// `answer` is the source's checked answer; `None` (unanswered or
+    /// hidden) never matches, not even a switch that is off.
+    fn matches(&self, answer: Option<&AnswerValue>) -> bool {
+        match (self, answer) {
+            (When::Picked(mask), Some(AnswerValue::Choices(picked))) => mask & picked != 0,
+            (When::Switch(on), Some(AnswerValue::Bool(state))) => on == state,
+            (When::Range { min, max }, Some(AnswerValue::Number(d))) => {
+                min.is_none_or(|min| *d >= min) && max.is_none_or(|max| *d <= max)
+            }
+            _ => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Question {
     pub id: QuestionId,
@@ -212,6 +279,9 @@ pub struct Question {
     pub text: String,
     /// Markdown.
     pub description: String,
+    /// Shown only while every condition matches; empty = always shown.
+    /// A hidden question is never required and keeps no answer.
+    pub show_if: Vec<Condition>,
 }
 
 impl Question {
@@ -301,8 +371,10 @@ impl Survey {
     }
 
     /// Validate a submission. Returns answers to store: normalized,
-    /// in question order, unanswered optional ones dropped. Switches
-    /// are always answered.
+    /// in question order, unanswered optional ones dropped. Visible
+    /// switches are always answered. Hidden questions (see `show_if`)
+    /// are not required and their answers are dropped, not refused:
+    /// pages send them before scripts run and from stale drafts.
     pub fn check_answers(&self, answers: Vec<Answer>) -> Result<Vec<Answer>, SurveyError> {
         let mut given = HashMap::with_capacity(answers.len());
         for a in answers {
@@ -313,8 +385,27 @@ impl Survey {
 
         let mut out = Vec::with_capacity(given.len());
         let mut upload_size = 0;
+        // By question index, for conditions: checked choice, switch and
+        // number answers; `None` if hidden, unanswered or another kind.
+        let mut known: Vec<Option<AnswerValue>> = Vec::new();
         for (n, q) in self.questions().enumerate() {
-            let Some(value) = q.check_answer(n + 1, given.remove(&q.id))? else {
+            let value = given.remove(&q.id);
+            let shown = q
+                .show_if
+                .iter()
+                .all(|c| c.when.matches(known.get(c.source).and_then(Option::as_ref)));
+            if !shown {
+                known.push(None);
+                continue;
+            }
+            let value = q.check_answer(n + 1, value)?;
+            known.push(match &value {
+                Some(
+                    v @ (AnswerValue::Choices(_) | AnswerValue::Bool(_) | AnswerValue::Number(_)),
+                ) => Some(v.clone()),
+                _ => None,
+            });
+            let Some(value) = value else {
                 continue;
             };
             if let AnswerValue::Upload(file) = &value {
@@ -345,6 +436,8 @@ pub struct NewQuestion {
     pub required: bool,
     pub text: String,
     pub description: String,
+    /// See `Question::show_if`.
+    pub show_if: Vec<Condition>,
 }
 
 #[derive(Debug, Clone)]
@@ -396,6 +489,8 @@ impl NewSurvey {
         }
 
         let mut n = 0;
+        // Kinds of the questions validated so far, for conditions.
+        let mut kinds = Vec::with_capacity(total);
         for section in &mut self.sections {
             if too_long(&section.description, DESCRIPTION) {
                 return Err(Invalid::SectionDescriptionTooLong.into());
@@ -418,6 +513,17 @@ impl NewSurvey {
                     | QuestionKind::Bool
                     | QuestionKind::File => {}
                 }
+                if q.show_if.len() > CONDITIONS {
+                    return Err(bad(QuestionProblem::ShowIfCount { max: CONDITIONS }));
+                }
+                for c in &mut q.show_if {
+                    // only earlier questions are in `kinds`
+                    let source = kinds
+                        .get(c.source)
+                        .ok_or(bad(QuestionProblem::ShowIfSource))?;
+                    c.when.validate(source).map_err(bad)?;
+                }
+                kinds.push(q.kind.clone());
             }
         }
         Ok(self)
@@ -442,6 +548,7 @@ pub(super) mod tests {
             required,
             text: " Q? ".into(),
             description: String::new(),
+            show_if: Vec::new(),
         }
     }
 
@@ -497,6 +604,7 @@ pub(super) mod tests {
                 required: q.required,
                 text: q.text.clone(),
                 description: q.description.clone(),
+                show_if: q.show_if.clone(),
             })
             .collect();
         Survey {
@@ -696,6 +804,188 @@ pub(super) mod tests {
         );
         let stored = s.check_answers(vec![]).unwrap();
         assert_eq!(stored, [answer(2, AnswerValue::Bool(false))]);
+    }
+
+    fn shown_if(mut q: NewQuestion, show_if: &[(usize, When)]) -> NewQuestion {
+        q.show_if = show_if
+            .iter()
+            .map(|(source, when)| Condition {
+                source: *source,
+                when: when.clone(),
+            })
+            .collect();
+        q
+    }
+
+    fn range(min: Option<&str>, max: Option<&str>) -> When {
+        let d = |s: &str| Decimal::parse(s).unwrap();
+        When::Range {
+            min: min.map(d),
+            max: max.map(d),
+        }
+    }
+
+    #[test]
+    fn validate_conditions() {
+        let sources = || {
+            vec![
+                question(choice(&["a", "b", "c"], 1, 1), false),
+                question(QuestionKind::Bool, false),
+                question(number(1, None, None), false),
+                question(QuestionKind::Text, false),
+            ]
+        };
+        let check = |show_if: &[(usize, When)]| {
+            let mut qs = sources();
+            qs.push(shown_if(question(QuestionKind::Text, false), show_if));
+            new_survey(qs).validate()
+        };
+        let problem = |show_if: &[(usize, When)]| match check(show_if) {
+            Err(SurveyError::Invalid(Invalid::Question { n: 5, problem })) => problem,
+            other => panic!("{show_if:?}: {other:?}"),
+        };
+
+        let ok = [
+            (0, When::Picked(0b101)),
+            (1, When::Switch(false)),
+            (2, range(Some("1"), None)),
+            (2, range(None, None)),
+        ];
+        let s = check(&ok).unwrap();
+        // bounds are put at the source's scale
+        let When::Range { min: Some(min), .. } = s.sections[0].questions[4].show_if[2].when else {
+            panic!()
+        };
+        assert_eq!(min.scale(), 1);
+
+        for (show_if, expected) in [
+            ((3, When::Switch(true)), QuestionProblem::ShowIfSource), // text source
+            ((4, When::Switch(true)), QuestionProblem::ShowIfSource), // itself
+            ((9, When::Switch(true)), QuestionProblem::ShowIfSource), // later
+            ((0, When::Switch(true)), QuestionProblem::ShowIfSource), // kind mismatch
+            ((1, When::Picked(1)), QuestionProblem::ShowIfSource),
+            ((0, When::Picked(0)), QuestionProblem::ShowIfValue),
+            ((0, When::Picked(0b1000)), QuestionProblem::ShowIfValue),
+            ((2, range(Some("0.25"), None)), QuestionProblem::ShowIfValue),
+            (
+                (2, range(Some("2"), Some("1"))),
+                QuestionProblem::ShowIfValue,
+            ),
+        ] {
+            assert_eq!(
+                problem(std::slice::from_ref(&show_if)),
+                expected,
+                "{show_if:?}"
+            );
+        }
+
+        let many = vec![(1, When::Switch(true)); limits::CONDITIONS + 1];
+        assert_eq!(
+            problem(&many),
+            QuestionProblem::ShowIfCount {
+                max: limits::CONDITIONS
+            }
+        );
+    }
+
+    #[test]
+    fn hidden_questions() {
+        // 1 switch; 2 required text if 1 is on; 3 required switch if 1 is
+        // off; 4 required text if 3 is on (a chain).
+        let s = survey(vec![
+            question(QuestionKind::Bool, false),
+            shown_if(
+                question(QuestionKind::Text, true),
+                &[(0, When::Switch(true))],
+            ),
+            shown_if(
+                question(QuestionKind::Bool, true),
+                &[(0, When::Switch(false))],
+            ),
+            shown_if(
+                question(QuestionKind::Text, true),
+                &[(2, When::Switch(true))],
+            ),
+        ]);
+        let on = |id| answer(id, AnswerValue::Bool(true));
+        let text = |id| answer(id, AnswerValue::Text("hi".into()));
+
+        // 1 on: 2 is required, 3 and 4 hidden; their answers are dropped
+        assert!(matches!(
+            s.check_answers(vec![on(1)]),
+            Err(SurveyError::Invalid(Invalid::Required { n: 2 }))
+        ));
+        let stored = s
+            .check_answers(vec![on(1), text(2), on(3), text(4)])
+            .unwrap();
+        assert_eq!(stored, [on(1), text(2)], "hidden switch stores nothing");
+
+        // 1 off (unanswered): 2 hidden, 3 must be on, then 4 is required
+        assert!(matches!(
+            s.check_answers(vec![text(2)]),
+            Err(SurveyError::Invalid(Invalid::MustBeOn { n: 3 }))
+        ));
+        assert!(matches!(
+            s.check_answers(vec![on(3)]),
+            Err(SurveyError::Invalid(Invalid::Required { n: 4 }))
+        ));
+        let stored = s.check_answers(vec![on(3), text(4)]).unwrap();
+        assert_eq!(
+            stored,
+            [answer(1, AnswerValue::Bool(false)), on(3), text(4)]
+        );
+    }
+
+    #[test]
+    fn hidden_source_hides_dependents() {
+        // 3 depends on 2 being off; 2 is hidden, so 3 is too
+        let s = survey(vec![
+            question(QuestionKind::Bool, false),
+            shown_if(
+                question(QuestionKind::Bool, false),
+                &[(0, When::Switch(true))],
+            ),
+            shown_if(
+                question(QuestionKind::Text, true),
+                &[(1, When::Switch(false))],
+            ),
+        ]);
+        assert_eq!(
+            s.check_answers(vec![]).unwrap(),
+            [answer(1, AnswerValue::Bool(false))]
+        );
+    }
+
+    #[test]
+    fn several_conditions_all_match() {
+        let s = survey(vec![
+            question(choice(&["a", "b", "c"], 1, 3), false),
+            question(number(0, None, None), false),
+            shown_if(
+                question(QuestionKind::Text, true),
+                &[(0, When::Picked(0b011)), (1, range(Some("18"), Some("65")))],
+            ),
+        ]);
+        let picks = |mask| answer(1, AnswerValue::Choices(mask));
+        let age = |s| answer(2, num(s));
+        let shown = |answers: Vec<Answer>| {
+            matches!(
+                s.check_answers(answers),
+                Err(SurveyError::Invalid(Invalid::Required { n: 3 }))
+            )
+        };
+        assert!(
+            shown(vec![picks(0b110), age("18")]),
+            "any of the options, inclusive min"
+        );
+        assert!(shown(vec![picks(0b001), age("65")]), "inclusive max");
+        assert!(
+            !shown(vec![picks(0b100), age("30")]),
+            "option not in the set"
+        );
+        assert!(!shown(vec![picks(0b001), age("66")]), "out of range");
+        assert!(!shown(vec![picks(0b001)]), "unanswered number");
+        assert!(!shown(vec![age("30")]), "unanswered choice");
     }
 
     #[test]

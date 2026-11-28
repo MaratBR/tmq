@@ -57,6 +57,25 @@ CREATE TABLE questions (
 ) STRICT;
 CREATE INDEX questions_section ON questions(section_id, position);
 
+-- Conditions for showing a question: it shows only while all of its
+-- conditions match, and always if it has none. A hidden question is not
+-- required and its answer is not stored.
+-- source: survey-wide index (from 0, display order) of an earlier choice,
+--   switch or number question in the same revision. An index, not an id:
+--   the editor has no ids.
+-- value: by the source's kind: choice = bitmask, matches if any of these
+--   options is picked; switch = 1 matches on, 0 off; number = lowest
+--   matching answer scaled by the source's 10^decimals, NULL = no bound.
+-- max: number = highest matching answer, scaled; NULL = no bound.
+CREATE TABLE conditions (
+    question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+    position    INTEGER NOT NULL,
+    source      INTEGER NOT NULL,
+    value       INTEGER,
+    max         INTEGER,
+    PRIMARY KEY (question_id, position)
+) STRICT, WITHOUT ROWID;
+
 -- revision: survey revision that was answered.
 -- ip (4 or 16 raw bytes) and user_agent only kept when survey flags allow
 CREATE TABLE responses (
@@ -72,7 +91,8 @@ CREATE INDEX responses_survey ON responses(survey_id, revision);
 -- value by question kind: TEXT for text and rich text; INTEGER for
 -- number (scaled by 10^decimals), choice (bitmask of picked options),
 -- switch (0/1) and file (files.id). Unanswered optional questions are
--- not stored; switches always are.
+-- not stored; visible switches always are. Hidden questions (see
+-- conditions) have no answers.
 -- question_id has no FK on purpose: an FK would need its own index (size)
 -- or full scans on question delete. Rows go with their response.
 CREATE TABLE answers (

@@ -7,8 +7,8 @@ use super::file::{Download, FileId, FileInfo};
 use super::number::Decimal;
 use super::service::SurveySummary;
 use super::survey::{
-    ChoiceRules, NewSection, NewSurvey, NumberRules, Question, QuestionId, QuestionKind, Section,
-    SectionId, Survey, SurveyFlags, SurveyId, limits,
+    ChoiceRules, Condition, NewSection, NewSurvey, NumberRules, Question, QuestionId, QuestionKind,
+    Section, SectionId, Survey, SurveyFlags, SurveyId, When, limits,
 };
 use crate::backend::accounts::UserId;
 use crate::backend::color::Color;
@@ -193,6 +193,7 @@ impl SurveyStore {
             }
             sections[idx].questions.push(question);
         }
+        load_conditions(&self.pool, id, revision, &mut sections).await?;
 
         Ok(Some(Survey {
             id: SurveyId(id),
@@ -577,12 +578,27 @@ async fn insert_sections(
             .bind(c.decimals)
             .fetch_one(&mut **tx)
             .await?;
+            for (pos, cond) in q.show_if.iter().enumerate() {
+                let (value, max) = condition_columns(&cond.when);
+                sqlx::query(
+                    "INSERT INTO conditions (question_id, position, source, value, max)
+                     VALUES (?, ?, ?, ?, ?)",
+                )
+                .bind(question_id)
+                .bind(pos as i64)
+                .bind(cond.source as i64)
+                .bind(value)
+                .bind(max)
+                .execute(&mut **tx)
+                .await?;
+            }
             questions.push(Question {
                 id: QuestionId(question_id),
                 kind: q.kind,
                 required: q.required,
                 text: q.text,
                 description: q.description,
+                show_if: q.show_if,
             });
         }
         out.push(Section {
@@ -594,7 +610,84 @@ async fn insert_sections(
     Ok(out)
 }
 
+/// Puts each question's conditions in `sections` (one survey revision,
+/// all its questions loaded).
+async fn load_conditions(
+    pool: &SqlitePool,
+    survey: i64,
+    revision: u32,
+    sections: &mut [Section],
+) -> Result<(), SurveyError> {
+    let rows: Vec<(i64, i64, Option<i64>, Option<i64>)> = sqlx::query_as(
+        "SELECT c.question_id, c.source, c.value, c.max
+         FROM conditions c
+         JOIN questions q ON q.id = c.question_id
+         JOIN sections s ON s.id = q.section_id
+         WHERE s.survey_id = ? AND s.revision = ? ORDER BY c.question_id, c.position",
+    )
+    .bind(survey)
+    .bind(revision)
+    .fetch_all(pool)
+    .await?;
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let kinds: Vec<&QuestionKind> = sections
+        .iter()
+        .flat_map(|s| &s.questions)
+        .map(|q| &q.kind)
+        .collect();
+    let mut by_question: HashMap<i64, Vec<Condition>> = HashMap::new();
+    for (question, source, value, max) in rows {
+        let cond = condition_from_columns(&kinds, source, value, max)
+            .ok_or_else(|| SurveyError::Internal(format!("question {question}: bad condition")))?;
+        by_question.entry(question).or_default().push(cond);
+    }
+    for q in sections.iter_mut().flat_map(|s| &mut s.questions) {
+        if let Some(show_if) = by_question.remove(&q.id.0) {
+            q.show_if = show_if;
+        }
+    }
+    Ok(())
+}
+
+/// `value` and `max` columns. Number bounds must already be at the
+/// source's scale (validated).
+fn condition_columns(when: &When) -> (Option<i64>, Option<i64>) {
+    match when {
+        // fits: masks cover at most `limits::OPTIONS` (63) bits
+        When::Picked(mask) => (Some(*mask as i64), None),
+        When::Switch(on) => (Some(i64::from(*on)), None),
+        When::Range { min, max } => (min.map(Decimal::units), max.map(Decimal::units)),
+    }
+}
+
+/// `kinds`: the revision's question kinds in display order.
+fn condition_from_columns(
+    kinds: &[&QuestionKind],
+    source: i64,
+    value: Option<i64>,
+    max: Option<i64>,
+) -> Option<Condition> {
+    let source = usize::try_from(source).ok()?;
+    let when = match kinds.get(source)? {
+        QuestionKind::Choice(_) => When::Picked(u64::try_from(value?).ok()?),
+        QuestionKind::Bool => When::Switch(match value? {
+            0 => false,
+            1 => true,
+            _ => return None,
+        }),
+        QuestionKind::Number(r) => When::Range {
+            min: value.map(|u| Decimal::new(u, r.decimals)),
+            max: max.map(|u| Decimal::new(u, r.decimals)),
+        },
+        _ => return None,
+    };
+    Some(Condition { source, when })
+}
+
 /// Question from a `QuestionRow` (its leading `section_id` is ignored).
+/// Conditions come separately (`load_conditions`).
 fn question_from_row(row: QuestionRow) -> Result<Question, SurveyError> {
     let (_, id, code, required, text, description, options, min, max, decimals) = row;
     let columns = KindColumns {
@@ -613,6 +706,7 @@ fn question_from_row(row: QuestionRow) -> Result<Question, SurveyError> {
         required,
         text,
         description,
+        show_if: Vec::new(),
     })
 }
 

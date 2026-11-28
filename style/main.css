@@ -957,6 +957,17 @@ fieldset.builder__question { min-width: 0; margin: 0; gap: 1.25rem; }
 .builder__small { flex: 1 1 8rem; }
 .builder__required { align-self: flex-end; min-height: 3rem; }
 .builder__add { align-self: flex-start; }
+.builder__conditions { display: flex; flex-direction: column; gap: 0.5rem; }
+.builder__conditions[hidden] { display: none; }
+.builder__condition {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 0 0.75rem 1rem;
+  border-left: var(--border) solid var(--color-line);
+}
+.builder__remove { align-self: flex-end; margin-bottom: 0.5rem; }
+.builder__choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.5rem; }
 .builder__footer { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space); padding-top: 0.5rem; }
 .builder__danger { margin-top: calc(var(--space) * 2); }
 .builder__danger .builder__heading { color: var(--color-error); }

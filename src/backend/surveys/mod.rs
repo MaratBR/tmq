@@ -16,6 +16,6 @@ pub use file::{Download, FileId, FileInfo, Upload};
 pub use number::Decimal;
 pub use service::{SurveyService, SurveySummary};
 pub use survey::{
-    ChoiceRules, NewQuestion, NewSection, NewSurvey, NumberRules, Question, QuestionId,
-    QuestionKind, Section, SectionId, Survey, SurveyFlags, SurveyId, limits,
+    ChoiceRules, Condition, NewQuestion, NewSection, NewSurvey, NumberRules, Question, QuestionId,
+    QuestionKind, Section, SectionId, Survey, SurveyFlags, SurveyId, When, limits,
 };

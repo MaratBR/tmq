@@ -69,6 +69,16 @@ pub enum QuestionProblem {
     Picks {
         options: usize,
     },
+    /// A condition's source is not an earlier choice, switch or number
+    /// question, or its kind does not fit the condition.
+    ShowIfSource,
+    /// A condition can never match: no options, an option the source
+    /// lacks, a bound with more decimals than the source allows, or
+    /// minimum above maximum.
+    ShowIfValue,
+    ShowIfCount {
+        max: usize,
+    },
 }
 
 /// An answer breaks its question's rules.

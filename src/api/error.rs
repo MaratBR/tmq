@@ -153,6 +153,9 @@ mod words {
             Q::OptionCount { min, max } => (t.q_option_count)(*min, *max),
             Q::OptionText { max } => (t.q_option_text)(*max),
             Q::Picks { options } => (t.q_picks)(*options),
+            Q::ShowIfSource => t.q_show_if_source.into(),
+            Q::ShowIfValue => t.q_show_if_value.into(),
+            Q::ShowIfCount { max } => (t.q_show_if_count)(*max),
         }
     }
 

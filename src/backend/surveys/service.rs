@@ -308,6 +308,79 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn conditions_round_trip_and_hide_questions() {
+        use crate::backend::surveys::{Condition, When};
+        let Setup {
+            svc, owner, pool, ..
+        } = setup().await;
+        let cond = |source, when| Condition { source, when };
+        let mut s = sample();
+        // q2 (single choice) gates q3 on "a" or "c"; q5 (number) gates q6
+        // on 1.5..; q6 (switch) gates q7 (file) on off
+        let part2 = &mut s.sections[1].questions;
+        part2[0].show_if = vec![cond(1, When::Picked(0b101))];
+        part2[2].required = true;
+        part2[3].show_if = vec![
+            cond(
+                4,
+                When::Range {
+                    min: Decimal::parse("1.5"),
+                    max: None,
+                },
+            ),
+            cond(1, When::Picked(0b001)),
+        ];
+        part2[4].show_if = vec![cond(5, When::Switch(false))];
+        let created = svc.create(owner, s).await.unwrap();
+        let loaded = svc.get(created.access_key).await.unwrap();
+        let shown_if: Vec<_> = loaded.questions().map(|q| q.show_if.clone()).collect();
+        let created_shown_if: Vec<_> = created.questions().map(|q| q.show_if.clone()).collect();
+        assert_eq!(shown_if, created_shown_if);
+        assert_eq!(count(&pool, "conditions").await, 4);
+        let When::Range { min: Some(min), .. } = &shown_if[5][0].when else {
+            panic!("{shown_if:?}")
+        };
+        assert_eq!(
+            (min.units(), min.scale()),
+            (150, 2),
+            "at the source's scale"
+        );
+
+        // "b" hides q3 and, through it, nothing else; q5 stays required
+        let q: Vec<_> = loaded.questions().cloned().collect();
+        let submit = |answers| svc.submit(created.access_key, None, answers, ClientInfo::default());
+        submit(vec![
+            hi(&q[0]),
+            answer(&q[1], AnswerValue::Choices(0b010)),
+            answer(&q[2], AnswerValue::Choices(0b001)), // hidden: dropped
+            answer(&q[4], AnswerValue::Number(Decimal::parse("1").unwrap())),
+        ])
+        .await
+        .unwrap();
+        let responses = svc.responses(owner, created.access_key).await.unwrap();
+        assert_eq!(
+            responses[0].answers,
+            [
+                hi(&q[0]),
+                answer(&q[1], AnswerValue::Choices(0b010)),
+                answer(&q[4], AnswerValue::Number(Decimal::parse("1").unwrap())),
+            ],
+            "q6 hidden (1 < 1.5), so q7 hidden too and no switch is stored"
+        );
+
+        // a save that drops the options a condition picks is refused
+        let mut edit = sample();
+        edit.sections[1].questions[0].show_if = vec![cond(1, When::Picked(0b1000))];
+        assert!(matches!(
+            svc.update(owner, created.access_key, edit).await,
+            Err(SurveyError::Invalid(Invalid::Question {
+                n: 3,
+                problem: crate::backend::surveys::QuestionProblem::ShowIfValue
+            }))
+        ));
+    }
+
+    #[tokio::test]
     async fn submit_checks_and_stores_answers() {
         let Setup { svc, owner, .. } = setup().await;
         let s = svc.create(owner, sample()).await.unwrap();

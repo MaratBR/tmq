@@ -141,6 +141,14 @@ pub static TEXTS: Texts = Texts {
         )
     },
     q_picks: |n| format!("можно выбрать от 1 до {n}, минимум не больше максимума."),
+    q_show_if_source: "условие может зависеть только от более раннего вопроса с вариантами, переключателем или числом.",
+    q_show_if_value: "условие никогда не выполнится.",
+    q_show_if_count: |max| {
+        format!(
+            "не больше {max} {}.",
+            genitive(max as u64, "условия", "условий")
+        )
+    },
 
     err_answered_twice: "На вопрос ответили дважды.",
     err_unknown_question: "Ответ на вопрос, которого нет в этом опросе.",
@@ -250,6 +258,18 @@ pub static TEXTS: Texts = Texts {
     minimum: "Минимум",
     maximum: "Максимум",
     no_limit_hint: "Оставьте пустым, если без ограничения.",
+    show_if: "Показывать, только если",
+    show_if_hint: "Должны выполняться все условия. Без условий вопрос показывается всегда. Скрытый вопрос не обязателен.",
+    show_if_source: "Вопрос",
+    pick_question: "Выберите вопрос",
+    question_n_text: |n, text| format!("Вопрос {n}: {text}"),
+    show_if_any_of: "Выбран любой из вариантов",
+    switch_state: "Переключатель",
+    switched_on: "Включён",
+    switched_off: "Выключен",
+    show_if_range_hint: "Ответ должен быть в этих пределах, включительно. Оставьте поле пустым, если без ограничения.",
+    add_condition: "Добавить условие",
+    remove_condition: "Удалить условие",
     add_question: "Добавить вопрос",
     remove_question: "Удалить вопрос",
     move_up: "Выше",

@@ -4,6 +4,7 @@
 use super::ApiError;
 #[cfg(feature = "ssr")]
 use super::session;
+pub use super::survey::{ConditionView, WhenView};
 use leptos::prelude::*;
 use leptos::server_fn::codec::Json;
 use serde::{Deserialize, Serialize};
@@ -39,6 +40,8 @@ pub struct QuestionDraft {
     pub required: bool,
     pub text: String,
     pub description: String,
+    /// Shown only while all match; empty = always.
+    pub show_if: Vec<ConditionView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -142,8 +145,8 @@ mod convert {
     use super::*;
     use crate::backend::color::Color;
     use crate::backend::surveys::{
-        AccessKey, ChoiceRules, Decimal, NewQuestion, NewSection, NewSurvey, NumberRules,
-        QuestionKind, Survey, SurveyError, SurveyFlags,
+        AccessKey, ChoiceRules, Condition, Decimal, NewQuestion, NewSection, NewSurvey,
+        NumberRules, QuestionKind, Survey, SurveyError, SurveyFlags, When,
     };
 
     pub fn key(raw: &str) -> Result<AccessKey, ApiError> {
@@ -168,6 +171,10 @@ mod convert {
                 let mut questions = Vec::with_capacity(s.questions.len());
                 for q in s.questions {
                     n += 1;
+                    let not_number = || {
+                        let t = crate::api::language::texts();
+                        ApiError::Rejected((t.err_question)(n, t.q_bound_not_number)).reply()
+                    };
                     let kind = match q.kind {
                         KindDraft::Text => QuestionKind::Text,
                         KindDraft::RichText => QuestionKind::RichText,
@@ -178,21 +185,35 @@ mod convert {
                         }
                         KindDraft::Number { decimals, min, max } => {
                             let (Ok(min), Ok(max)) = (bound(&min), bound(&max)) else {
-                                let t = crate::api::language::texts();
-                                return Err(ApiError::Rejected((t.err_question)(
-                                    n,
-                                    t.q_bound_not_number,
-                                ))
-                                .reply());
+                                return Err(not_number());
                             };
                             QuestionKind::Number(NumberRules { decimals, min, max })
                         }
                     };
+                    let show_if = q
+                        .show_if
+                        .into_iter()
+                        .map(|c| {
+                            let when = match c.when {
+                                WhenView::Picked(mask) => When::Picked(mask),
+                                WhenView::Switch(on) => When::Switch(on),
+                                WhenView::Range { min, max } => match (bound(&min), bound(&max)) {
+                                    (Ok(min), Ok(max)) => When::Range { min, max },
+                                    _ => return Err(not_number()),
+                                },
+                            };
+                            Ok(Condition {
+                                source: c.source,
+                                when,
+                            })
+                        })
+                        .collect::<Result<_, _>>()?;
                     questions.push(NewQuestion {
                         kind,
                         required: q.required,
                         text: q.text,
                         description: q.description,
+                        show_if,
                     });
                 }
                 sections.push(NewSection {
@@ -251,6 +272,7 @@ mod convert {
                                 required: q.required,
                                 text: q.text,
                                 description: q.description,
+                                show_if: q.show_if.into_iter().map(Into::into).collect(),
                             })
                             .collect(),
                     })
@@ -275,6 +297,7 @@ mod convert {
                         required: true,
                         text: "Q?".into(),
                         description: String::new(),
+                        show_if: Vec::new(),
                     }],
                 }],
             }
@@ -294,6 +317,41 @@ mod convert {
             assert_eq!(rules.min, None);
             assert_eq!(rules.max, Decimal::parse("2.5"));
             assert!(NewSurvey::try_from(draft(number("x", ""))).is_err());
+        }
+
+        #[test]
+        fn conditions_convert_both_ways() {
+            let mut d = draft(KindDraft::Bool);
+            let mut dependent = d.sections[0].questions[0].clone();
+            dependent.show_if = vec![ConditionView {
+                source: 0,
+                when: WhenView::Switch(false),
+            }];
+            d.sections[0].questions.push(dependent);
+            let new = NewSurvey::try_from(d.clone()).unwrap();
+            assert_eq!(
+                new.sections[0].questions[1].show_if,
+                [Condition {
+                    source: 0,
+                    when: When::Switch(false)
+                }]
+            );
+
+            let range = |min: &str, max: &str| WhenView::Range {
+                min: min.into(),
+                max: max.into(),
+            };
+            d.sections[0].questions[1].show_if[0].when = range(" ", "2.5");
+            let new = NewSurvey::try_from(d.clone()).unwrap();
+            assert_eq!(
+                new.sections[0].questions[1].show_if[0].when,
+                When::Range {
+                    min: None,
+                    max: Decimal::parse("2.5")
+                }
+            );
+            d.sections[0].questions[1].show_if[0].when = range("x", "");
+            assert!(NewSurvey::try_from(d).is_err());
         }
 
         #[test]

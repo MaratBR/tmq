@@ -5,7 +5,7 @@ use crate::ui::focus_mode;
 use crate::ui::form::FormStatus;
 use crate::ui::lang_picker::texts;
 use crate::ui::markdown;
-use crate::ui::question::{Missing, Question, lacks_answer};
+use crate::ui::question::{Missing, Question, form_values, lacks_answer, shown as shown_questions};
 use crate::ui::site::color_style;
 use leptos::html;
 use leptos::prelude::*;
@@ -63,6 +63,9 @@ pub fn SurveyPage() -> impl IntoView {
 /// After hydration, answers are kept as a draft in this browser until sent.
 /// Paged modes show one step (section or question) at a time; the server renders the first
 /// step, so they need the client to move on.
+/// Conditional questions show as answers change. The server renders them as for a blank
+/// form, so the ones waiting for an answer need the client to show; the server drops answers
+/// to hidden ones. A step whose questions are all hidden is skipped.
 #[component]
 fn SurveyForm(survey: SurveyView, paging: Paging, focus: bool) -> impl IntoView {
     let t = texts();
@@ -86,14 +89,6 @@ fn SurveyForm(survey: SurveyView, paging: Paging, focus: bool) -> impl IntoView 
     // this browser sent answers before; known only in the browser, so shown after hydration
     let answered_before = RwSignal::new(false);
     let form = NodeRef::<html::Form>::new();
-    Effect::new(move || {
-        if let Some(form) = form.get() {
-            answered_before.set(warn && key.with_value(|k| answered::contains(k)));
-            // the page checks answers itself (`find_missing`) instead of the browser's popups
-            form.set_no_validate(true);
-            key.with_value(|k| draft::restore(k, &form));
-        }
-    });
 
     // Every question with the step that shows it.
     let questions = StoredValue::new(
@@ -119,8 +114,61 @@ fn SurveyForm(survey: SurveyView, paging: Paging, focus: bool) -> impl IntoView 
         Paging::Questions => questions.with_value(Vec::len),
     }
     .max(1);
-    let last = steps - 1;
     let current = RwSignal::new(0usize);
+
+    // Whether each question shows, in survey order. Starts from a blank form, the same on
+    // the server and in the browser, then follows the answers.
+    let all_shown = move |values: &dyn Fn(&str) -> Vec<String>| {
+        questions.with_value(|qs| {
+            shown_questions(&qs.iter().map(|(_, q)| q).collect::<Vec<_>>(), values)
+        })
+    };
+    let visible = RwSignal::new(all_shown(&|_| Vec::new()));
+    let refresh_visible = move |form: &HtmlFormElement| {
+        let Ok(data) = FormData::new_with_form(form) else {
+            return;
+        };
+        let now = all_shown(&form_values(&data));
+        if visible.with_untracked(|v| *v != now) {
+            visible.set(now);
+        }
+    };
+    let is_visible = move |qi: usize| visible.with(|v| v.get(qi).copied().unwrap_or(true));
+    // Steps with a question that shows, or with no questions (a section's text alone).
+    // The first always shows: its first question has no earlier one to depend on.
+    let open_steps = Memo::new(move |_| {
+        visible.with(|vis| {
+            questions.with_value(|qs| {
+                (0..steps)
+                    .filter(|&step| {
+                        let mut of_step = qs
+                            .iter()
+                            .zip(vis)
+                            .filter(|((s, _), _)| *s == step)
+                            .map(|(_, shown)| *shown)
+                            .peekable();
+                        of_step.peek().is_none() || of_step.any(|shown| shown)
+                    })
+                    .collect::<Vec<_>>()
+            })
+        })
+    });
+    let last = move || open_steps.with(|s| s.last().copied().unwrap_or(0));
+    let after =
+        move |step: usize| open_steps.with_untracked(|s| s.iter().copied().find(|&x| x > step));
+    let before = move |step: usize| {
+        open_steps.with_untracked(|s| s.iter().rev().copied().find(|&x| x < step))
+    };
+
+    Effect::new(move || {
+        if let Some(form) = form.get() {
+            answered_before.set(warn && key.with_value(|k| answered::contains(k)));
+            // the page checks answers itself (`find_missing`) instead of the browser's popups
+            form.set_no_validate(true);
+            key.with_value(|k| draft::restore(k, &form));
+            refresh_visible(&form);
+        }
+    });
 
     // Questions found unanswered on submit or on leaving a step. Each is highlighted until
     // answered; the submit button stays off meanwhile.
@@ -131,11 +179,14 @@ fn SurveyForm(survey: SurveyView, paging: Paging, focus: bool) -> impl IntoView 
         let Ok(data) = FormData::new_with_form(form) else {
             return Vec::new();
         };
-        questions.with_value(|qs| {
-            qs.iter()
-                .filter(|(_, q)| lacks_answer(q, &data))
-                .map(|(step, q)| (*step, q.field()))
-                .collect::<Vec<_>>()
+        visible.with_untracked(|vis| {
+            questions.with_value(|qs| {
+                qs.iter()
+                    .zip(vis)
+                    .filter(|((_, q), shown)| **shown && lacks_answer(q, &data))
+                    .map(|((step, q), _)| (*step, q.field()))
+                    .collect::<Vec<_>>()
+            })
         })
     };
     let flag = move |form: &HtmlFormElement, lacking: Vec<(usize, String)>| {
@@ -167,7 +218,9 @@ fn SurveyForm(survey: SurveyView, paging: Paging, focus: bool) -> impl IntoView 
             .filter(|(step, _)| *step == now)
             .collect();
         if lacking.is_empty() {
-            go(now + 1);
+            if let Some(step) = after(now) {
+                go(step);
+            }
         } else {
             flag(&form, lacking);
         }
@@ -175,6 +228,7 @@ fn SurveyForm(survey: SurveyView, paging: Paging, focus: bool) -> impl IntoView 
 
     let on_edit = move |ev: leptos::ev::Event| {
         if let Some(form) = form.get_untracked() {
+            refresh_visible(&form);
             key.with_value(|k| draft::save(k, &form, &ev));
             if !missing.with_untracked(Vec::is_empty) {
                 let lacking = find_missing(&form);
@@ -185,7 +239,7 @@ fn SurveyForm(survey: SurveyView, paging: Paging, focus: bool) -> impl IntoView 
     let on_submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         // Enter in a field before the last step moves on
-        if current.get_untracked() < last {
+        if current.get_untracked() < untrack(last) {
             next();
             return;
         }
@@ -198,6 +252,14 @@ fn SurveyForm(survey: SurveyView, paging: Paging, focus: bool) -> impl IntoView 
         let Ok(data) = FormData::new_with_form(&form) else {
             return;
         };
+        // hidden answers stay in the form, so they come back if the question shows again
+        visible.with_untracked(|vis| {
+            questions.with_value(|qs| {
+                for ((_, q), _) in qs.iter().zip(vis).filter(|(_, shown)| !**shown) {
+                    data.delete(&q.field());
+                }
+            })
+        });
         action.dispatch_local(data);
     };
 
@@ -215,9 +277,12 @@ fn SurveyForm(survey: SurveyView, paging: Paging, focus: bool) -> impl IntoView 
                 // an empty section has no slide of its own
                 Paging::Questions => (first_question, first_question + count.max(1) - 1),
             };
+            let first = first_question;
+            // all of its questions hidden
+            let emptied = move || count > 0 && (first..first + count).all(|qi| !is_visible(qi));
             let hidden = move || {
                 let c = current.get();
-                c < from || c > to || (paging == Paging::Questions && count == 0)
+                c < from || c > to || (paging == Paging::Questions && count == 0) || emptied()
             };
             let questions = section
                 .questions
@@ -226,8 +291,9 @@ fn SurveyForm(survey: SurveyView, paging: Paging, focus: bool) -> impl IntoView 
                 .map(|(j, question)| {
                     let step = first_question + j;
                     view! {
-                        <div class="survey__step"
-                            hidden=move || paging == Paging::Questions && !shown(step)()>
+                        <div class="survey__step" hidden=move || {
+                            !is_visible(step) || (paging == Paging::Questions && !shown(step)())
+                        }>
                             <Question question/>
                         </div>
                     }
@@ -282,26 +348,29 @@ fn SurveyForm(survey: SurveyView, paging: Paging, focus: bool) -> impl IntoView 
                     {paged.then(|| view! {
                         <button type="button" class="button button--secondary"
                             hidden=move || current.get() == 0
-                            on:click=move |_| go(current.get_untracked().saturating_sub(1))>
+                            on:click=move |_| go(before(current.get_untracked()).unwrap_or(0))>
                             {t.back}
                         </button>
                         <button type="button" class="button button--primary"
-                            hidden=move || current.get() == last on:click=move |_| next()>
+                            hidden=move || current.get() == last() on:click=move |_| next()>
                             {t.next}
                         </button>
                     })}
                     <button type="submit" class="button button--primary"
-                        hidden=move || current.get() != last
+                        hidden=move || current.get() != last()
                         disabled=move || action.pending().get() || !missing.with(Vec::is_empty)>
                         {t.submit}
                     </button>
                     {paged.then(|| view! {
                         <span class="survey__progress" aria-live="polite">
-                            {move || (t.step_of)(current.get() + 1, steps)}
+                            {move || {
+                                let c = current.get();
+                                open_steps.with(|s| (t.step_of)(s.iter().filter(|&&x| x <= c).count(), s.len()))
+                            }}
                         </span>
                     })}
                 </div>
-                <p class="survey__note" hidden=move || current.get() != last>{t.no_passwords}</p>
+                <p class="survey__note" hidden=move || current.get() != last()>{t.no_passwords}</p>
             </footer>
         </form>
     }

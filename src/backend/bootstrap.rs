@@ -1,12 +1,13 @@
 //! First start: on an empty database, create the default admin and sample
 //! surveys with every question kind, owned by them: `/s/0` in English,
-//! `/s/1` in Chinese, `/s/2` in Russian.
+//! `/s/1` in Chinese, `/s/2` in Russian; and `/s/3`, a short English one
+//! with conditional questions.
 
 use super::AppState;
 use super::accounts::{DEFAULT_ADMIN, UserId};
 use super::surveys::{
-    AccessKey, ChoiceRules, Decimal, NewQuestion, NewSection, NewSurvey, NumberRules,
-    QuestionKind as K, SurveyFlags,
+    AccessKey, ChoiceRules, Condition, Decimal, NewQuestion, NewSection, NewSurvey, NumberRules,
+    QuestionKind as K, SurveyFlags, When,
 };
 use tracing::{error, info, warn};
 
@@ -39,10 +40,17 @@ pub async fn run(state: &AppState) {
 /// Link key and content of each sample survey.
 const SAMPLES: [(&str, &SampleText); 3] = [("0", &EN), ("1", &ZH), ("2", &RU)];
 
+/// Link key of the conditional sample.
+const CONDITIONAL_KEY: &str = "3";
+
 async fn sample_surveys(state: &AppState, owner: UserId) {
-    for (key, text) in SAMPLES {
+    let uploads = state.surveys.uploads_enabled();
+    let samples = SAMPLES
+        .iter()
+        .map(|&(key, text)| (key, sample(text, uploads)))
+        .chain([(CONDITIONAL_KEY, conditional_sample())]);
+    for (key, survey) in samples {
         let access_key = AccessKey::parse(key).expect("valid key");
-        let survey = sample(text, state.surveys.uploads_enabled());
         match state
             .surveys
             .create_with_key(owner, survey, access_key)
@@ -60,6 +68,7 @@ fn question(kind: K, required: bool, text: &str, description: &str) -> NewQuesti
         required,
         text: text.into(),
         description: description.into(),
+        show_if: Vec::new(),
     }
 }
 
@@ -146,6 +155,50 @@ fn sample(t: &SampleText, uploads: bool) -> NewSurvey {
                 questions: work,
             },
         ],
+    }
+}
+
+/// Text, then a two-option choice; a switch shows for the first option,
+/// a number for the second.
+fn conditional_sample() -> NewSurvey {
+    let picked = |mask| {
+        vec![Condition {
+            source: 1,
+            when: When::Picked(mask),
+        }]
+    };
+    let questions = vec![
+        question(K::Text, true, "Your name", ""),
+        question(choice(&["Cat", "Dog"], 1, 1), true, "Cat or dog?", ""),
+        NewQuestion {
+            show_if: picked(0b01),
+            ..question(
+                K::Bool,
+                false,
+                "Does your cat go outside?",
+                "Shown only if you picked Cat.",
+            )
+        },
+        NewQuestion {
+            show_if: picked(0b10),
+            ..question(
+                number(0, "0", "10"),
+                true,
+                "How many walks a day?",
+                "Shown only if you picked Dog. Required only then.",
+            )
+        },
+    ];
+    NewSurvey {
+        name: "Pets".into(),
+        description: "A short survey whose questions depend on earlier answers.".into(),
+        flags: SurveyFlags::empty(),
+        color: None,
+        password: None,
+        sections: vec![NewSection {
+            description: String::new(),
+            questions,
+        }],
     }
 }
 
@@ -273,5 +326,7 @@ mod tests {
             assert!(AccessKey::parse(key).is_some(), "{key}");
             sample(text, true).validate().unwrap();
         }
+        assert!(AccessKey::parse(CONDITIONAL_KEY).is_some());
+        conditional_sample().validate().unwrap();
     }
 }

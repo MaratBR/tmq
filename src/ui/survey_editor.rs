@@ -2,7 +2,8 @@
 //! State lives in signals in the browser; Save sends the whole survey.
 
 use crate::api::editor::{
-    DeleteSurvey, KindDraft, QuestionDraft, SectionDraft, SurveyDraft, create_survey, save_survey,
+    ConditionView, DeleteSurvey, KindDraft, QuestionDraft, SectionDraft, SurveyDraft, WhenView,
+    create_survey, save_survey,
 };
 use crate::api::site::site_info;
 use crate::i18n::Texts;
@@ -11,6 +12,7 @@ use crate::ui::form::FormStatus;
 use crate::ui::lang_picker::texts;
 use crate::ui::site::use_site;
 use leptos::prelude::*;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Draft of a new survey: one section with one short text question.
@@ -31,6 +33,7 @@ fn blank_section() -> SectionDraft {
             required: false,
             text: String::new(),
             description: String::new(),
+            show_if: Vec::new(),
         }],
     }
 }
@@ -53,6 +56,17 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
             .map(SectionState::new)
             .collect::<Vec<_>>(),
     );
+    // conditions name their source by survey-wide index; the editor keeps its id instead,
+    // which stays put while questions move
+    let flat = all_questions(sections);
+    let ids: Vec<usize> = flat.iter().map(|q| q.id).collect();
+    for (state, d) in flat
+        .iter()
+        .zip(draft.sections.iter().flat_map(|s| &s.questions))
+    {
+        let show_if = d.show_if.iter().map(|c| ConditionState::new(c, &ids));
+        state.show_if.set(show_if.collect());
+    }
 
     let save_key = key.clone();
     let save = Action::new(move |(draft, csrf): &(SurveyDraft, String)| {
@@ -72,6 +86,11 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
     });
     let on_submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
+        let sources: Sources = all_questions(sections)
+            .iter()
+            .enumerate()
+            .map(|(i, q)| (q.id, (i, q.kind.get_untracked())))
+            .collect();
         let draft = SurveyDraft {
             name: name.get_untracked(),
             description: description.get_untracked(),
@@ -79,7 +98,7 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
             sections: sections
                 .get_untracked()
                 .iter()
-                .map(SectionState::draft)
+                .map(|s| s.draft(&sources))
                 .collect(),
         };
         save.dispatch((draft, untrack(csrf)));
@@ -292,7 +311,185 @@ fn QuestionEditor(
                 Kind::Number => Some(view! { <NumberFields question/> }.into_any()),
                 _ => None,
             }}
+            <ShowIfFields question sections/>
         </fieldset>
+    }
+}
+
+/// An earlier question a condition can depend on.
+#[derive(Clone, Copy)]
+struct Source {
+    question: QuestionState,
+    /// Numbered across sections, from 1.
+    n: usize,
+}
+
+/// Choice, switch and number questions before `id`, in survey order.
+fn sources_before(sections: RwSignal<Vec<SectionState>>, id: usize) -> Vec<Source> {
+    let mut out = Vec::new();
+    let mut n = 0;
+    sections.with(|all| {
+        for s in all {
+            let done = s.questions.with(|qs| {
+                for q in qs {
+                    if q.id == id {
+                        return true;
+                    }
+                    n += 1;
+                    if matches!(q.kind.get(), Kind::Choice | Kind::Bool | Kind::Number) {
+                        out.push(Source { question: *q, n });
+                    }
+                }
+                false
+            });
+            if done {
+                break;
+            }
+        }
+    });
+    out
+}
+
+/// "Show only if": conditions on earlier answers, all of which must match.
+#[component]
+fn ShowIfFields(question: QuestionState, sections: RwSignal<Vec<SectionState>>) -> impl IntoView {
+    let t = texts();
+    let id = question.id;
+    let conditions = question.show_if;
+    let sources = Signal::derive(move || sources_before(sections, id));
+    let add = move |_| conditions.update(|v| v.push(ConditionState::blank()));
+    // nothing to depend on yet: the first question, or only text and files before it
+    let unused = move || sources.with(Vec::is_empty) && conditions.with(Vec::is_empty);
+    view! {
+        <div class="builder__conditions" hidden=unused>
+            <span class="field__label">{t.show_if}</span>
+            <span class="field__hint">{t.show_if_hint}</span>
+            <For each=move || conditions.get() key=|c| c.id let:condition>
+                <ConditionEditor condition conditions sources/>
+            </For>
+            <button type="button" class="button button--outline builder__add"
+                hidden=move || sources.with(Vec::is_empty) on:click=add>
+                {t.add_condition}
+            </button>
+        </div>
+    }
+}
+
+#[component]
+fn ConditionEditor(
+    condition: ConditionState,
+    conditions: RwSignal<Vec<ConditionState>>,
+    sources: Signal<Vec<Source>>,
+) -> impl IntoView {
+    let t = texts();
+    let ConditionState { id, source, .. } = condition;
+    let chosen = move || {
+        let wanted = source.get()?;
+        sources.with(|all| all.iter().copied().find(|s| s.question.id == wanted))
+    };
+    let options = move || {
+        sources
+            .get()
+            .into_iter()
+            .map(|s| {
+                let qid = s.question.id;
+                let text = move || (t.question_n_text)(s.n, &s.question.text.get());
+                view! { <option value=qid.to_string() selected=move || source.get() == Some(qid)>{text}</option> }
+            })
+            .collect_view()
+    };
+    let remove = move |_| conditions.update(|v| v.retain(|c| c.id != id));
+    let fields = move || {
+        let s = chosen()?;
+        Some(match s.question.kind.get() {
+            Kind::Choice => view! { <PickedFields condition source=s.question/> }.into_any(),
+            Kind::Bool => view! {
+                <label class="field builder__small">
+                    <span class="field__label">{t.switch_state}</span>
+                    <select class="textbox textbox--select"
+                        on:change=move |ev| condition.on.set(event_target_value(&ev) == "on")>
+                        <option value="on" selected=move || condition.on.get()>{t.switched_on}</option>
+                        <option value="off" selected=move || !condition.on.get()>{t.switched_off}</option>
+                    </select>
+                </label>
+            }
+            .into_any(),
+            _ => view! {
+                <div class="builder__row">
+                    <label class="field builder__small">
+                        <span class="field__label">{t.minimum}</span>
+                        <input class="textbox" type="text" inputmode="decimal" bind:value=condition.min/>
+                    </label>
+                    <label class="field builder__small">
+                        <span class="field__label">{t.maximum}</span>
+                        <input class="textbox" type="text" inputmode="decimal" bind:value=condition.max/>
+                    </label>
+                </div>
+                <span class="field__hint">{t.show_if_range_hint}</span>
+            }
+            .into_any(),
+        })
+    };
+    view! {
+        <div class="builder__condition">
+            <div class="builder__row">
+                <label class="field builder__grow">
+                    <span class="field__label">{t.show_if_source}</span>
+                    <select class="textbox textbox--select"
+                        on:change=move |ev| source.set(event_target_value(&ev).parse().ok())>
+                        <option value="" selected=move || chosen().is_none()>{t.pick_question}</option>
+                        {options}
+                    </select>
+                </label>
+                <button type="button" class="icon-button icon-button--danger builder__remove"
+                    aria-label=t.remove_condition title=t.remove_condition on:click=remove>
+                    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <path d="M4.5 4.5l9 9M13.5 4.5l-9 9"></path>
+                    </svg>
+                </button>
+            </div>
+            {fields}
+        </div>
+    }
+    .into_any()
+}
+
+/// A tile per option of a choice `source`; the condition matches if any picked one is.
+#[component]
+fn PickedFields(condition: ConditionState, source: QuestionState) -> impl IntoView {
+    let t = texts();
+    let picked = condition.picked;
+    let tiles = move || {
+        source
+            .options
+            .get()
+            .lines()
+            .map(str::trim)
+            .filter(|o| !o.is_empty())
+            .map(str::to_owned)
+            .enumerate()
+            .map(|(i, label)| {
+                let bit = 1u64.checked_shl(i as u32).unwrap_or(0);
+                view! {
+                    <label class="choice">
+                        <input class="choice__input" type="checkbox"
+                            prop:checked=move || picked.get() & bit != 0
+                            on:change=move |ev| picked.update(|p| {
+                                if event_target_checked(&ev) { *p |= bit } else { *p &= !bit }
+                            })/>
+                        <span class="choice__mark" aria-hidden="true"></span>
+                        <span class="choice__label">{label}</span>
+                    </label>
+                }
+            })
+            .collect_view()
+    };
+    view! {
+        <div class="field">
+            <span class="field__label">{t.show_if_any_of}</span>
+            <div class="builder__choices">{tiles}</div>
+        </div>
     }
 }
 
@@ -441,16 +638,88 @@ impl SectionState {
         }
     }
 
-    fn draft(&self) -> SectionDraft {
+    fn draft(&self, sources: &Sources) -> SectionDraft {
         SectionDraft {
             description: self.description.get_untracked(),
             questions: self
                 .questions
                 .get_untracked()
                 .iter()
-                .map(QuestionState::draft)
+                .map(|q| q.draft(sources))
                 .collect(),
         }
+    }
+}
+
+/// Every question, in survey order.
+fn all_questions(sections: RwSignal<Vec<SectionState>>) -> Vec<QuestionState> {
+    sections.with_untracked(|all| {
+        all.iter()
+            .flat_map(|s| s.questions.get_untracked())
+            .collect()
+    })
+}
+
+/// Editor question id → survey-wide index and kind, at save time.
+type Sources = HashMap<usize, (usize, Kind)>;
+
+/// One condition of a question. Settings for every source kind are kept, as in
+/// `QuestionState`; only the source's are sent.
+#[derive(Clone, Copy)]
+struct ConditionState {
+    id: usize,
+    /// Editor id of the source question; `None` until picked.
+    source: RwSignal<Option<usize>>,
+    /// Choice: options that match.
+    picked: RwSignal<u64>,
+    /// Switch: the state that matches.
+    on: RwSignal<bool>,
+    /// Number: bounds as typed.
+    min: RwSignal<String>,
+    max: RwSignal<String>,
+}
+
+impl ConditionState {
+    fn blank() -> Self {
+        Self {
+            id: next_id(),
+            source: RwSignal::new(None),
+            picked: RwSignal::new(0),
+            on: RwSignal::new(true),
+            min: RwSignal::new(String::new()),
+            max: RwSignal::new(String::new()),
+        }
+    }
+
+    /// `ids`: editor ids of all questions, in survey order.
+    fn new(c: &ConditionView, ids: &[usize]) -> Self {
+        let s = Self::blank();
+        s.source.set(ids.get(c.source).copied());
+        match &c.when {
+            WhenView::Picked(mask) => s.picked.set(*mask),
+            WhenView::Switch(on) => s.on.set(*on),
+            WhenView::Range { min, max } => {
+                s.min.set(min.clone());
+                s.max.set(max.clone());
+            }
+        }
+        s
+    }
+
+    /// `None` while no source is picked, or once it is removed.
+    fn draft(&self, sources: &Sources) -> Option<ConditionView> {
+        let &(source, kind) = sources.get(&self.source.get_untracked()?)?;
+        let when = match kind {
+            Kind::Choice => WhenView::Picked(self.picked.get_untracked()),
+            Kind::Number => WhenView::Range {
+                min: self.min.get_untracked(),
+                max: self.max.get_untracked(),
+            },
+            // a switch; or a source changed to a kind conditions can't use, which the
+            // server then refuses with its reason
+            _ => WhenView::Switch(self.on.get_untracked()),
+        };
+        Some(ConditionView { source, when })
     }
 }
 
@@ -472,6 +741,8 @@ struct QuestionState {
     decimals: RwSignal<String>,
     min: RwSignal<String>,
     max: RwSignal<String>,
+    /// Set by the editor once every question has an id.
+    show_if: RwSignal<Vec<ConditionState>>,
 }
 
 impl QuestionState {
@@ -512,10 +783,11 @@ impl QuestionState {
             decimals: RwSignal::new(decimals.to_string()),
             min: RwSignal::new(min),
             max: RwSignal::new(max),
+            show_if: RwSignal::new(Vec::new()),
         }
     }
 
-    fn draft(&self) -> QuestionDraft {
+    fn draft(&self, sources: &Sources) -> QuestionDraft {
         // empty = 0; junk or too large = past every limit, so the server says why
         let small = |s: RwSignal<String>| {
             let s = s.get_untracked();
@@ -552,6 +824,12 @@ impl QuestionState {
             required: self.required.get_untracked(),
             text: self.text.get_untracked(),
             description: self.description.get_untracked(),
+            show_if: self
+                .show_if
+                .get_untracked()
+                .iter()
+                .filter_map(|c| c.draft(sources))
+                .collect(),
         }
     }
 }
