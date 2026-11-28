@@ -23,14 +23,6 @@ pub struct UserView {
     pub username: String,
     /// Role admin: may open the admin page.
     pub admin: bool,
-}
-
-#[cfg(feature = "ssr")]
-impl From<crate::backend::accounts::User> for UserView {
-    fn from(user: crate::backend::accounts::User) -> Self {
-        Self {
-            admin: user.is_admin(),
-            username: user.username.to_string(),
-        }
-    }
+    /// Goes with every change this user makes (`csrf` field or argument).
+    pub csrf: String,
 }

@@ -203,6 +203,7 @@ pub static TEXTS: Texts = Texts {
     signed_in_before: "Вы вошли как ",
     signed_in_after: ". Выйдите, чтобы войти в другой аккаунт.",
     err_color: "Выберите цвет вида #2f5bea.",
+    err_csrf: "Страница устарела. Обновите её и попробуйте снова.",
     err_site_name: |max| {
         format!(
             "Название сайта должно быть от 1 до {max} {} в одну строку.",

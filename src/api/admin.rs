@@ -87,10 +87,12 @@ pub async fn save_settings(
     hide_from_search: Option<String>,
     primary_color: String,
     survey_colors: Option<String>,
+    csrf: String,
 ) -> Result<SiteView, ApiError> {
     use crate::backend::site::NewSettings;
     let state = session::state()?;
     let admin = session::require_admin(&state).await?;
+    session::check_csrf(&state, &csrf).await?;
     let new = NewSettings {
         site_name,
         allow_sign_up: allow_sign_up.is_some(),
@@ -103,10 +105,11 @@ pub async fn save_settings(
 
 /// Make a user admin (`admin` true) or take it back.
 #[server]
-pub async fn set_admin(user_id: i64, admin: bool) -> Result<(), ApiError> {
+pub async fn set_admin(user_id: i64, admin: bool, csrf: String) -> Result<(), ApiError> {
     use crate::backend::accounts::{Role, UserId};
     let state = session::state()?;
     let actor = session::require_admin(&state).await?;
+    session::check_csrf(&state, &csrf).await?;
     let role = if admin { Role::Admin } else { Role::User };
     state
         .accounts

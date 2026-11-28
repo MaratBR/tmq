@@ -103,9 +103,10 @@ pub async fn survey_for_editing(key: String) -> Result<EditView, ApiError> {
 
 /// On success redirects to the new survey's editor.
 #[server(input = Json)]
-pub async fn create_survey(draft: SurveyDraft) -> Result<(), ApiError> {
+pub async fn create_survey(draft: SurveyDraft, csrf: String) -> Result<(), ApiError> {
     let state = session::state()?;
     let (user, _) = session::require_user(&state).await?;
+    session::check_csrf(&state, &csrf).await?;
     let survey = state.surveys.create(user.id, draft.try_into()?).await?;
     leptos_axum::redirect(&format!("/surveys/{}/edit", survey.access_key));
     Ok(())
@@ -113,9 +114,10 @@ pub async fn create_survey(draft: SurveyDraft) -> Result<(), ApiError> {
 
 /// Replaces the survey's content as a new revision.
 #[server(input = Json)]
-pub async fn save_survey(key: String, draft: SurveyDraft) -> Result<(), ApiError> {
+pub async fn save_survey(key: String, draft: SurveyDraft, csrf: String) -> Result<(), ApiError> {
     let state = session::state()?;
     let (user, _) = session::require_user(&state).await?;
+    session::check_csrf(&state, &csrf).await?;
     let key = convert::key(&key)?;
     state
         .surveys
@@ -126,9 +128,10 @@ pub async fn save_survey(key: String, draft: SurveyDraft) -> Result<(), ApiError
 
 /// Deletes the survey with its responses. On success redirects to the list.
 #[server]
-pub async fn delete_survey(key: String) -> Result<(), ApiError> {
+pub async fn delete_survey(key: String, csrf: String) -> Result<(), ApiError> {
     let state = session::state()?;
     let (user, _) = session::require_user(&state).await?;
+    session::check_csrf(&state, &csrf).await?;
     state.surveys.delete(user.id, convert::key(&key)?).await?;
     leptos_axum::redirect("/surveys");
     Ok(())

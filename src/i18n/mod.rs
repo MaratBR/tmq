@@ -253,6 +253,8 @@ pub struct Texts {
     /// Maximum length.
     pub err_site_name: fn(usize) -> String,
     pub err_color: &'static str,
+    /// A change came without this session's CSRF token (old page or another site).
+    pub err_csrf: &'static str,
     pub err_demote_self: &'static str,
     pub err_last_admin: &'static str,
 

@@ -6,6 +6,7 @@ use crate::api::editor::{
 };
 use crate::api::site::site_info;
 use crate::i18n::Texts;
+use crate::ui::auth::{CsrfField, csrf};
 use crate::ui::form::FormStatus;
 use crate::ui::lang_picker::texts;
 use crate::ui::site::use_site;
@@ -54,18 +55,18 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
     );
 
     let save_key = key.clone();
-    let save = Action::new(move |draft: &SurveyDraft| {
-        let (draft, key) = (draft.clone(), save_key.clone());
+    let save = Action::new(move |(draft, csrf): &(SurveyDraft, String)| {
+        let (draft, csrf, key) = (draft.clone(), csrf.clone(), save_key.clone());
         async move {
             match key {
                 Some(key) => {
-                    let saved = save_survey(key, draft).await;
+                    let saved = save_survey(key, draft, csrf).await;
                     if saved.is_ok() {
                         answered.set(0);
                     }
                     saved
                 }
-                None => create_survey(draft).await,
+                None => create_survey(draft, csrf).await,
             }
         }
     });
@@ -81,7 +82,7 @@ pub fn SurveyEditor(key: Option<String>, draft: SurveyDraft, responses: u64) -> 
                 .map(SectionState::draft)
                 .collect(),
         };
-        save.dispatch(draft);
+        save.dispatch((draft, untrack(csrf)));
     };
     let add_section = move |_| {
         sections.update(|v| v.push(SectionState::new(&blank_section())));
@@ -397,6 +398,7 @@ fn DangerZone(key: String) -> impl IntoView {
             >
                 <ActionForm action=delete attr:class="form">
                     <input type="hidden" name="key" value=key.get_value()/>
+                    <CsrfField/>
                     <FormStatus result=delete.value()/>
                     <div class="builder__row">
                         <button type="submit" class="button button--danger"

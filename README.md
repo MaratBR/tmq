@@ -128,7 +128,7 @@ src/
     page_cache.rs      HTTP caching of survey pages: ETag from last edit, settings, visitor; 304
     accounts/          context: users, passwords, sessions
       user.rs          domain: Username, Password, Role, User
-      session.rs       domain: SessionToken
+      session.rs       domain: SessionToken (JWT), SigningKey, CSRF tokens
       service.rs       use cases (register, sign in, change pw, delete, roles…)
       store.rs         sqlite persistence
     site/              context: site settings (name, sign-ups, search, primary color), site counts, robots rules

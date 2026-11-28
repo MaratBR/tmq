@@ -1,6 +1,7 @@
 //! SQLite persistence for the accounts context.
 
 use super::error::AccountError;
+use super::session::SigningKey;
 use super::user::{PasswordHash, Role, User, UserId, Username};
 use sqlx::SqlitePool;
 
@@ -9,7 +10,7 @@ pub(super) struct AccountStore {
     pool: SqlitePool,
 }
 
-type UserRow = (i64, String, String, i64);
+type UserRow = (i64, String, String, i64, i64);
 
 /// Stored role codes (`users.role`). Never renumber.
 const ROLE_USER: i64 = 0;
@@ -30,12 +31,13 @@ fn role_from_code(code: i64) -> Role {
     }
 }
 
-fn to_user((id, username, hash, role): UserRow) -> User {
+fn to_user((id, username, hash, role, session_epoch): UserRow) -> User {
     User {
         id: UserId(id),
         username: Username::from_trusted(username),
         role: role_from_code(role),
         password_hash: PasswordHash(hash),
+        session_epoch,
     }
 }
 
@@ -49,6 +51,11 @@ fn map_unique(e: sqlx::Error) -> AccountError {
 impl AccountStore {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
+    }
+
+    #[cfg(test)]
+    pub fn pool(&self) -> &SqlitePool {
+        &self.pool
     }
 
     pub async fn insert_user(
@@ -94,7 +101,7 @@ impl AccountStore {
     /// Case-insensitive lookup (column is COLLATE NOCASE).
     pub async fn user_by_username(&self, username: &str) -> Result<Option<User>, AccountError> {
         let row: Option<UserRow> = sqlx::query_as(
-            "SELECT id, username, password_hash, role FROM users WHERE username = ?",
+            "SELECT id, username, password_hash, role, session_epoch FROM users WHERE username = ?",
         )
         .bind(username)
         .fetch_optional(&self.pool)
@@ -102,18 +109,11 @@ impl AccountStore {
         Ok(row.map(to_user))
     }
 
-    pub async fn user_by_session(
-        &self,
-        token_hash: &str,
-        now: i64,
-    ) -> Result<Option<User>, AccountError> {
+    pub async fn user_by_id(&self, id: UserId) -> Result<Option<User>, AccountError> {
         let row: Option<UserRow> = sqlx::query_as(
-            "SELECT u.id, u.username, u.password_hash, u.role
-             FROM sessions s JOIN users u ON u.id = s.user_id
-             WHERE s.token_hash = ? AND s.expires_at > ?",
+            "SELECT id, username, password_hash, role, session_epoch FROM users WHERE id = ?",
         )
-        .bind(token_hash)
-        .bind(now)
+        .bind(id.0)
         .fetch_optional(&self.pool)
         .await?;
         Ok(row.map(to_user))
@@ -132,32 +132,21 @@ impl AccountStore {
         Ok(())
     }
 
-    /// Set new hash and end every session but `keep_hash`, atomically.
-    pub async fn set_password(
-        &self,
-        id: UserId,
-        hash: &PasswordHash,
-        keep_hash: &str,
-    ) -> Result<(), AccountError> {
-        let mut tx = self.pool.begin().await?;
-        let res = sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
-            .bind(&hash.0)
-            .bind(id.0)
-            .execute(&mut *tx)
-            .await?;
-        if res.rows_affected() == 0 {
-            return Err(AccountError::NotFound);
-        }
-        sqlx::query("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?")
-            .bind(id.0)
-            .bind(keep_hash)
-            .execute(&mut *tx)
-            .await?;
-        tx.commit().await?;
-        Ok(())
+    /// Set new hash and move the session epoch on, ending every session.
+    /// Returns the new epoch.
+    pub async fn set_password(&self, id: UserId, hash: &PasswordHash) -> Result<i64, AccountError> {
+        sqlx::query_scalar(
+            "UPDATE users SET password_hash = ?, session_epoch = session_epoch + 1
+             WHERE id = ? RETURNING session_epoch",
+        )
+        .bind(&hash.0)
+        .bind(id.0)
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(AccountError::NotFound)
     }
 
-    /// Sessions go too (ON DELETE CASCADE). Refuses to remove the last admin,
+    /// Its session tokens stop matching any user. Refuses to remove the last admin,
     /// checked in the same statement so concurrent deletes cannot both pass.
     pub async fn delete_user(&self, id: UserId) -> Result<(), AccountError> {
         let res = sqlx::query(
@@ -176,10 +165,11 @@ impl AccountStore {
 
     /// Every user, oldest first.
     pub async fn users(&self) -> Result<Vec<User>, AccountError> {
-        let rows: Vec<UserRow> =
-            sqlx::query_as("SELECT id, username, password_hash, role FROM users ORDER BY id")
-                .fetch_all(&self.pool)
-                .await?;
+        let rows: Vec<UserRow> = sqlx::query_as(
+            "SELECT id, username, password_hash, role, session_epoch FROM users ORDER BY id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
         Ok(rows.into_iter().map(to_user).collect())
     }
 
@@ -213,32 +203,16 @@ impl AccountStore {
         )
     }
 
-    /// Insert session, purging expired ones on the way.
-    pub async fn insert_session(
-        &self,
-        token_hash: &str,
-        user: UserId,
-        now: i64,
-        expires_at: i64,
-    ) -> Result<(), AccountError> {
-        sqlx::query("DELETE FROM sessions WHERE expires_at <= ?")
-            .bind(now)
+    /// The site's signing key, made on first use.
+    pub async fn signing_key(&self) -> Result<SigningKey, AccountError> {
+        let fresh = crate::backend::crypto::random_bytes::<{ SigningKey::LEN }>()?;
+        sqlx::query("INSERT OR IGNORE INTO signing_key (id, key) VALUES (1, ?)")
+            .bind(&fresh[..])
             .execute(&self.pool)
             .await?;
-        sqlx::query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)")
-            .bind(token_hash)
-            .bind(user.0)
-            .bind(expires_at)
-            .execute(&self.pool)
+        let key: Vec<u8> = sqlx::query_scalar("SELECT key FROM signing_key WHERE id = 1")
+            .fetch_one(&self.pool)
             .await?;
-        Ok(())
-    }
-
-    pub async fn delete_session(&self, token_hash: &str) -> Result<(), AccountError> {
-        sqlx::query("DELETE FROM sessions WHERE token_hash = ?")
-            .bind(token_hash)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+        Ok(SigningKey::new(key))
     }
 }

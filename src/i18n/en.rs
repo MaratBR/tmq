@@ -176,6 +176,7 @@ pub static TEXTS: Texts = Texts {
     signed_in_after: ". Sign out to use another account.",
     err_site_name: |max| format!("Site name must be 1–{max} characters on one line."),
     err_color: "Pick a color like #2f5bea.",
+    err_csrf: "This page is out of date. Reload it and try again.",
     err_demote_self: "You cannot remove your own admin role.",
     err_last_admin: "The site needs at least one admin.",
 

@@ -1,4 +1,5 @@
 use crate::api::admin::{AdminUserView, AdminView, SetAdmin, admin_overview};
+use crate::ui::auth::CsrfField;
 use crate::ui::form::FormStatus;
 use crate::ui::lang_picker::texts;
 use crate::ui::site::use_site;
@@ -59,6 +60,7 @@ fn Dashboard(view: AdminView, set_admin: ServerAction<SetAdmin>) -> impl IntoVie
             <section class="admin__section card">
                 <h2 class="admin__heading">{t.site_settings}</h2>
                 <ActionForm action=save attr:class="form">
+                    <CsrfField/>
                     <label class="field">
                         <span class="field__label">{t.site_name}</span>
                         <input class="textbox" type="text" name="site_name"
@@ -130,6 +132,7 @@ fn UserRow(user: AdminUserView, set_admin: ServerAction<SetAdmin>) -> impl IntoV
         };
         view! {
             <ActionForm action=set_admin attr:class="admin__user-form">
+                <CsrfField/>
                 <input type="hidden" name="user_id" value=user.id/>
                 <input type="hidden" name="admin" value=(!user.admin).to_string()/>
                 <button type="submit" class="button button--link"
