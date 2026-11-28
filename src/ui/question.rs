@@ -210,7 +210,7 @@ fn Stepper(
                 </button>
                 <input node_ref=input id=field.clone() name=field class="stepper__input" type="text"
                     inputmode=mode autocomplete="off" placeholder="0" required=required
-                    aria-describedby=described/>
+                    aria-describedby=described on:input=move |_| keep_numeric(input, negative, decimals)/>
                 <button type="button" class="stepper__button" aria-label=t.increase
                     on:click=move |_| step(1.0)>
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
@@ -220,6 +220,49 @@ fn Stepper(
             <span id=hint_id class="question__hint">{hint}</span>
         </div>
     }
+}
+
+/// Drops typed or pasted characters that can't be part of the number, keeping the caret
+/// in place. Fires `input` again when it changes the value, so the draft sees the result.
+fn keep_numeric(input: NodeRef<html::Input>, negative: bool, decimals: u8) {
+    let Some(el) = input.get() else { return };
+    let value = el.value();
+    let kept = numeric(&value, negative, decimals);
+    if kept == value {
+        return;
+    }
+    // the dom counts in utf-16 units; every kept character is ascii
+    let caret = el.selection_start().ok().flatten().unwrap_or(u32::MAX) as usize;
+    let mut units = 0;
+    let before: String = value
+        .chars()
+        .take_while(|c| {
+            units += c.len_utf16();
+            units <= caret
+        })
+        .collect();
+    let caret = numeric(&before, negative, decimals).len() as u32;
+    el.set_value(&kept);
+    _ = el.set_selection_range(caret, caret);
+    notify(&el, "input");
+}
+
+/// Plain decimal characters of `s`: digits, one leading minus if `negative`, one point
+/// if `decimals > 0`. No exponents or group separators.
+fn numeric(s: &str, negative: bool, decimals: u8) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        let keep = match c {
+            '0'..='9' => true,
+            '-' => negative && out.is_empty(),
+            '.' => decimals > 0 && !out.contains('.'),
+            _ => false,
+        };
+        if keep {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// Decimal text without trailing fraction zeros: "40.0" -> "40".
@@ -418,5 +461,23 @@ fn FilePicker(
                 </button>
             </div>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::numeric;
+
+    #[test]
+    fn numeric_keeps_plain_decimals() {
+        assert_eq!(numeric("qweqw", true, 2), "");
+        assert_eq!(numeric("-1.5", true, 2), "-1.5");
+        assert_eq!(numeric("1e5", true, 2), "15");
+        assert_eq!(numeric("+1 000,5", true, 2), "10005");
+        assert_eq!(numeric("1-2", true, 0), "12");
+        assert_eq!(numeric("-3", false, 0), "3");
+        assert_eq!(numeric("1.2.3", true, 2), "1.23");
+        assert_eq!(numeric("1.5", true, 0), "15");
+        assert_eq!(numeric("١٢", true, 0), "");
     }
 }

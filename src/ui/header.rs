@@ -34,7 +34,7 @@ pub fn Header() -> impl IntoView {
                                         <span class="header__username header__label--wide">{user.username}</span>
                                     </a>
                                     <ActionForm action=auth.sign_out attr:class="header__form">
-                                        <button type="submit" class="button button--link header__link">
+                                        <button type="submit" class="header__link">
                                             {icon(SIGN_OUT)}
                                             <span class="header__label header__label--wide">{t.sign_out}</span>
                                         </button>
