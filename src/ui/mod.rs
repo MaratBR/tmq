@@ -19,12 +19,12 @@ use auth::Auth;
 use header::Header;
 use leptos::prelude::*;
 use leptos_meta::{Html, Meta, MetaTags, Stylesheet, Title, provide_meta_context};
-use leptos_router::components::{Route, Router, Routes};
+use leptos_router::components::{ParentRoute, Route, Router, Routes};
 use leptos_router::hooks::use_query_map;
 use leptos_router::{SsrMode, path};
 use pages::{
-    AccountPage, AdminPage, EditSurveyPage, HomePage, MySurveysPage, NewSurveyPage, SignInPage,
-    SignUpPage, SurveyDonePage, SurveyPage,
+    AccountPage, AdminLayout, AdminOverviewPage, AdminSettingsPage, AdminUsersPage, EditSurveyPage,
+    HomePage, MySurveysPage, NewSurveyPage, SignInPage, SignUpPage, SurveyDonePage, SurveyPage,
 };
 use site::Site;
 
@@ -79,7 +79,11 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("sign-up") view=SignUpPage/>
                     <Route path=path!("account") view=AccountPage/>
                     // async: the not-found status for non-admins is set before headers go out
-                    <Route path=path!("admin") view=AdminPage ssr=SsrMode::Async/>
+                    <ParentRoute path=path!("admin") view=AdminLayout ssr=SsrMode::Async>
+                        <Route path=path!("") view=AdminOverviewPage ssr=SsrMode::Async/>
+                        <Route path=path!("settings") view=AdminSettingsPage ssr=SsrMode::Async/>
+                        <Route path=path!("users") view=AdminUsersPage ssr=SsrMode::Async/>
+                    </ParentRoute>
                     <Route path=path!("surveys") view=MySurveysPage/>
                     <Route path=path!("surveys/new") view=NewSurveyPage/>
                     <Route path=path!("surveys/:key/edit") view=EditSurveyPage/>

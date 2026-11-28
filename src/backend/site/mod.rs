@@ -1,4 +1,4 @@
-//! Site context: site-wide settings changed by admins, and site counts.
+//! Site context: site-wide settings changed by admins, site counts and backups.
 
 mod error;
 pub mod robots;
@@ -8,4 +8,4 @@ mod store;
 
 pub use error::SiteError;
 pub use service::SiteService;
-pub use settings::{Counts, NewSettings, Settings, SiteName, Theme};
+pub use settings::{Backup, Counts, NewSettings, Settings, SiteName, Theme};

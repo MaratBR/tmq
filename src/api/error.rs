@@ -82,6 +82,7 @@ impl From<crate::backend::accounts::AccountError> for ApiError {
             E::WrongPassword => rejected(t.err_wrong_password),
             E::DemoteSelf => rejected(t.err_demote_self),
             E::LastAdmin => rejected(t.err_last_admin),
+            E::Banned => rejected(t.err_banned),
         }
         .reply()
     }

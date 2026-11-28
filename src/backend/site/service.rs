@@ -1,7 +1,7 @@
 //! Site use cases. Entry point for the api layer.
 
 use super::error::SiteError;
-use super::settings::{Counts, NewSettings, Settings};
+use super::settings::{Backup, Counts, NewSettings, Settings};
 use super::store::SiteStore;
 use crate::backend::accounts::User;
 use sqlx::SqlitePool;
@@ -54,6 +54,13 @@ impl SiteService {
     pub async fn counts(&self, actor: &User) -> Result<Counts, SiteError> {
         require_admin(actor)?;
         self.store.counts().await
+    }
+
+    /// A copy of the whole database: users with password hashes, the session signing
+    /// key, surveys and responses. Uploaded files are not in it. Admins only, else `NotFound`.
+    pub async fn backup(&self, actor: &User) -> Result<Backup, SiteError> {
+        require_admin(actor)?;
+        self.store.backup().await
     }
 }
 
@@ -162,6 +169,40 @@ mod tests {
         ));
         assert_eq!(site.get().site_name.as_str(), "tmq");
         assert!(matches!(site.counts(&user).await, Err(SiteError::NotFound)));
+    }
+
+    #[tokio::test]
+    async fn backup_is_a_database_admins_get() {
+        // a file db like a real site's: VACUUM INTO from the in-memory test db stays in memory
+        let dir = std::env::temp_dir().join(format!("tmq-backup-test-{}", std::process::id()));
+        tokio::fs::create_dir_all(&dir).await.unwrap();
+        let url = format!("sqlite://{}", dir.join("site.db").display());
+        let pool = crate::backend::db::connect(&url).await.unwrap();
+        let accounts = AccountService::new(pool.clone());
+        accounts.create_default_admin().await.unwrap();
+        let (admin, _) = accounts.sign_in("admin", "admin".into()).await.unwrap();
+        let (user, _) = accounts.register("alice", PW.into()).await.unwrap();
+        let site = SiteService::load(pool.clone(), false).await.unwrap();
+
+        assert!(matches!(site.backup(&user).await, Err(SiteError::NotFound)));
+        let backup = site.backup(&admin).await.unwrap();
+        assert!(backup.file.starts_with(b"SQLite format 3\0"));
+        assert_eq!(backup.date.len(), "2026-11-28".len());
+
+        // it opens as a database with the same rows
+        let copy_path = dir.join("copy.db");
+        tokio::fs::write(&copy_path, &backup.file).await.unwrap();
+        let copy = SqlitePool::connect(&format!("sqlite://{}", copy_path.display()))
+            .await
+            .unwrap();
+        let users: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+            .fetch_one(&copy)
+            .await
+            .unwrap();
+        copy.close().await;
+        pool.close().await;
+        tokio::fs::remove_dir_all(&dir).await.unwrap();
+        assert_eq!(users, 2);
     }
 
     #[tokio::test]

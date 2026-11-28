@@ -10,7 +10,7 @@ mod survey;
 mod survey_done;
 
 pub use account::AccountPage;
-pub use admin::AdminPage;
+pub use admin::{AdminLayout, AdminOverviewPage, AdminSettingsPage, AdminUsersPage};
 pub use edit_survey::EditSurveyPage;
 pub use home::HomePage;
 pub use my_surveys::MySurveysPage;

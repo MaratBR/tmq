@@ -138,6 +138,13 @@ pub struct Counts {
     pub responses: u64,
 }
 
+/// A copy of the whole database as one SQLite file.
+pub struct Backup {
+    pub file: Vec<u8>,
+    /// When it was made, `YYYY-MM-DD` (UTC).
+    pub date: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

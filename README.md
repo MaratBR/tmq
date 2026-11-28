@@ -73,9 +73,15 @@ First start on an empty database creates user `admin` with password `admin` and 
 surveys with every question kind owned by it: `/s/0` in English, `/s/1` in Chinese, `/s/2` in Russian, and `/s/3` (English) with conditional questions. The server logs a warning on each start
 until that password is changed (Account page). Change it before exposing the server.
 
-Admins get an Admin page (`/admin`): user, survey and response counts, site settings
-(site name, sign-ups on or off, hide from search engines, theme, colors) and the user list, where they
-make other users admins or take it back. The site always keeps at least one admin.
+Admins get an admin area with a sidebar of sections:
+
+- Overview (`/admin`): user, survey and response counts, and a database download
+  (`/admin/database`, a consistent SQLite copy named `tmq-YYYY-MM-DD.db`). It holds password hashes
+  and the session signing key, so keep it private. Uploaded files are not in it.
+- Site settings (`/admin/settings`): site name, sign-ups on or off, hide from search engines, theme, colors.
+- Users (`/admin/users`, newest first, 50 a page, `?page=2` and on): make users admins or take it back, ban or unban them, and add accounts
+  (also while sign-ups are closed). A banned user is signed out everywhere and cannot sign in; their
+  surveys stay up. The site always keeps at least one admin, and nobody changes their own role.
 
 ## Config file (`tmq.toml`)
 
@@ -132,7 +138,7 @@ src/
       session.rs       domain: SessionToken (JWT), SigningKey, CSRF tokens
       service.rs       use cases (register, sign in, change pw, delete, roles…)
       store.rs         sqlite persistence
-    site/              context: site settings (name, sign-ups, search, theme, primary color), site counts, robots rules
+    site/              context: site settings (name, sign-ups, search, theme, primary color), site counts, backups, robots rules
       settings.rs      domain: Settings, SiteName, Counts
       service.rs       use cases (load, get, update, counts)
       store.rs         sqlite persistence
@@ -145,7 +151,7 @@ src/
       service.rs       use cases (create, update, open, submit, responses…)
       store.rs         sqlite persistence
   api/                 server fns: ui <-> backend boundary, typed ApiError
-    admin.rs           admin page: counts, settings (incl. theme, primary color, survey colors), user roles (admins only)
+    admin.rs           admin area (admins only): counts, settings, users (roles, bans, new accounts), database download
     site.rs            public site settings (name, sign-ups open)
     appearance.rs      light/dark choice (cookie)
     language.rs        request language: cookie, Accept-Language, config default

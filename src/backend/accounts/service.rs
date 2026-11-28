@@ -3,7 +3,7 @@
 use super::error::AccountError;
 use super::session::{SessionToken, SigningKey};
 use super::store::AccountStore;
-use super::user::{Password, Role, User, UserId, Username};
+use super::user::{Password, Role, User, UserId, UserPage, Username};
 use sqlx::SqlitePool;
 use std::sync::Arc;
 use tokio::sync::OnceCell;
@@ -63,18 +63,39 @@ impl AccountService {
         username: &str,
         password: String,
     ) -> Result<(User, SessionToken), AccountError> {
-        let username = Username::parse(username)?;
-        let hash = Password::parse(password)?.hash().await?;
-        let id = self.store.insert_user(&username, &hash).await?;
-        let user = User {
-            id,
-            username,
-            role: Role::User,
-            password_hash: hash,
-            session_epoch: 0,
-        };
+        let user = self.insert(username, password, Role::User).await?;
         let token = self.issue(&user).await?;
         Ok((user, token))
+    }
+
+    /// An admin adds an account, e.g. while sign-ups are closed. Admins only, else `NotFound`.
+    pub async fn create_user(
+        &self,
+        actor: &User,
+        username: &str,
+        password: String,
+        role: Role,
+    ) -> Result<User, AccountError> {
+        require_admin(actor)?;
+        self.insert(username, password, role).await
+    }
+
+    async fn insert(
+        &self,
+        username: &str,
+        password: String,
+        role: Role,
+    ) -> Result<User, AccountError> {
+        let username = Username::parse(username)?;
+        let hash = Password::parse(password)?.hash().await?;
+        let id = self.store.insert_user(&username, &hash, role).await?;
+        Ok(User {
+            id,
+            username,
+            role,
+            password_hash: hash,
+            session_epoch: 0,
+        })
     }
 
     pub async fn sign_in(
@@ -90,18 +111,22 @@ impl AccountService {
         if !user.password_hash.matches(password).await? {
             return Err(AccountError::WrongCredentials);
         }
+        // only after the password, so guessers learn nothing
+        if user.role == Role::Banned {
+            return Err(AccountError::Banned);
+        }
         let token = self.issue(&user).await?;
         Ok((user, token))
     }
 
     /// User of a valid session token: signed by this site, not expired, for a user who
-    /// still exists and has not ended their sessions since.
+    /// still exists, is not banned and has not ended their sessions since.
     pub async fn authenticate(&self, token: &SessionToken) -> Result<Option<User>, AccountError> {
         let Some(claims) = self.key().await?.verify(token, now()) else {
             return Ok(None);
         };
         let user = self.store.user_by_id(UserId(claims.sub)).await?;
-        Ok(user.filter(|u| u.session_epoch == claims.ver))
+        Ok(user.filter(|u| u.session_epoch == claims.ver && u.role != Role::Banned))
     }
 
     /// CSRF token for forms sent with this session. Changes with the session token.
@@ -149,14 +174,22 @@ impl AccountService {
         self.store.delete_user(user.id).await
     }
 
-    /// Every user, oldest first. Admins only, else `NotFound`.
-    pub async fn users(&self, actor: &User) -> Result<Vec<User>, AccountError> {
+    /// Page `page` (0-based) of the users, newest first, `UserPage::SIZE` a page.
+    /// A page past the end gives the last one. Admins only, else `NotFound`.
+    pub async fn users(&self, actor: &User, page: u32) -> Result<UserPage, AccountError> {
         require_admin(actor)?;
-        self.store.users().await
+        let total = self.store.count_users().await?;
+        let pages = total.div_ceil(u64::from(UserPage::SIZE)).max(1);
+        let pages = u32::try_from(pages).unwrap_or(u32::MAX);
+        let page = page.min(pages - 1);
+        let offset = u64::from(page) * u64::from(UserPage::SIZE);
+        let users = self.store.users(UserPage::SIZE, offset).await?;
+        Ok(UserPage { users, page, pages })
     }
 
-    /// Make a user admin or take it back. Admins only, else `NotFound`.
-    /// An admin cannot demote themself, and the site keeps at least one admin.
+    /// Make a user admin, take it back, ban or unban them. Admins only, else `NotFound`.
+    /// An admin cannot demote or ban themself, and the site keeps at least one admin.
+    /// A ban ends the user's sessions.
     pub async fn set_role(
         &self,
         actor: &User,
@@ -348,7 +381,7 @@ mod tests {
         let (bob, _) = svc.register("bob", PW.into()).await.unwrap();
 
         assert!(matches!(
-            svc.users(&alice).await,
+            svc.users(&alice, 0).await,
             Err(AccountError::NotFound)
         ));
         assert!(matches!(
@@ -356,13 +389,14 @@ mod tests {
             Err(AccountError::NotFound)
         ));
         let names: Vec<_> = svc
-            .users(&admin)
+            .users(&admin, 0)
             .await
             .unwrap()
+            .users
             .into_iter()
             .map(|u| u.username.to_string())
             .collect();
-        assert_eq!(names, ["admin", "alice", "bob"]);
+        assert_eq!(names, ["bob", "alice", "admin"]);
 
         svc.set_role(&admin, alice.id, Role::Admin).await.unwrap();
         let alice = svc.authenticate(&alice_token).await.unwrap().unwrap();
@@ -372,6 +406,105 @@ mod tests {
         assert!(matches!(
             svc.set_role(&admin, UserId(999), Role::Admin).await,
             Err(AccountError::NotFound)
+        ));
+    }
+
+    #[tokio::test]
+    async fn users_come_in_pages() {
+        let svc = service().await;
+        svc.create_default_admin().await.unwrap();
+        let (admin, _) = svc.sign_in("admin", "admin".into()).await.unwrap();
+        // straight to the store: hashing 120 passwords is slow and beside the point
+        let hash = admin.password_hash.clone();
+        for i in 0..119 {
+            let name = Username::parse(&format!("user{i}")).unwrap();
+            svc.store
+                .insert_user(&name, &hash, Role::User)
+                .await
+                .unwrap();
+        }
+        let names = |page: &UserPage| -> Vec<String> {
+            page.users.iter().map(|u| u.username.to_string()).collect()
+        };
+
+        let first = svc.users(&admin, 0).await.unwrap();
+        assert_eq!((first.page, first.pages, first.users.len()), (0, 3, 50));
+        assert_eq!(names(&first)[0], "user118");
+        let last = svc.users(&admin, 2).await.unwrap();
+        assert_eq!(last.users.len(), 20);
+        assert_eq!(names(&last).last().unwrap(), "admin");
+        // past the end: the last page
+        let past = svc.users(&admin, 99).await.unwrap();
+        assert_eq!((past.page, names(&past)), (2, names(&last)));
+    }
+
+    #[tokio::test]
+    async fn admins_create_users() {
+        let svc = service().await;
+        svc.create_default_admin().await.unwrap();
+        let (admin, _) = svc.sign_in("admin", "admin".into()).await.unwrap();
+        let (alice, _) = svc.register("alice", PW.into()).await.unwrap();
+
+        assert!(matches!(
+            svc.create_user(&alice, "bob", PW.into(), Role::User).await,
+            Err(AccountError::NotFound)
+        ));
+        assert!(matches!(
+            svc.create_user(&admin, "ALICE", PW.into(), Role::User)
+                .await,
+            Err(AccountError::UsernameTaken)
+        ));
+        assert!(matches!(
+            svc.create_user(&admin, "bob", "short".into(), Role::User)
+                .await,
+            Err(AccountError::InvalidPassword)
+        ));
+        let bob = svc
+            .create_user(&admin, "bob", PW.into(), Role::Admin)
+            .await
+            .unwrap();
+        assert_eq!(bob.role, Role::Admin);
+        let (bob, _) = svc.sign_in("bob", PW.into()).await.unwrap();
+        assert!(bob.is_admin());
+    }
+
+    #[tokio::test]
+    async fn banned_users_are_signed_out_and_kept_out() {
+        let svc = service().await;
+        svc.create_default_admin().await.unwrap();
+        let (admin, admin_token) = svc.sign_in("admin", "admin".into()).await.unwrap();
+        let (alice, alice_token) = svc.register("alice", PW.into()).await.unwrap();
+
+        assert!(matches!(
+            svc.set_role(&alice, admin.id, Role::Banned).await,
+            Err(AccountError::NotFound)
+        ));
+        assert!(matches!(
+            svc.set_role(&admin, admin.id, Role::Banned).await,
+            Err(AccountError::DemoteSelf)
+        ));
+        svc.set_role(&admin, alice.id, Role::Banned).await.unwrap();
+        assert!(svc.authenticate(&alice_token).await.unwrap().is_none());
+        assert!(matches!(
+            svc.sign_in("alice", PW.into()).await,
+            Err(AccountError::Banned)
+        ));
+        // a wrong password does not tell the ban apart
+        assert!(matches!(
+            svc.sign_in("alice", "wrong pass".into()).await,
+            Err(AccountError::WrongCredentials)
+        ));
+        assert!(svc.authenticate(&admin_token).await.unwrap().is_some());
+
+        svc.set_role(&admin, alice.id, Role::User).await.unwrap();
+        // the old session stays ended
+        assert!(svc.authenticate(&alice_token).await.unwrap().is_none());
+        assert!(svc.sign_in("alice", PW.into()).await.is_ok());
+
+        // banning the last admin is demoting them
+        assert!(matches!(
+            svc.store.set_role(admin.id, Role::Banned).await,
+            Err(AccountError::LastAdmin)
         ));
     }
 

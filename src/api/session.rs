@@ -3,7 +3,7 @@
 use super::ApiError;
 use crate::backend::AppState;
 use crate::backend::accounts::{SESSION_TTL_SECS, SessionToken, User};
-use axum::http::{HeaderValue, header, request::Parts};
+use axum::http::{HeaderMap, HeaderValue, header, request::Parts};
 use cookie::{Cookie, SameSite};
 use leptos::prelude::*;
 
@@ -17,19 +17,31 @@ pub fn state() -> Result<AppState, ApiError> {
 pub fn cookie(name: &str) -> Result<Option<String>, ApiError> {
     let parts = use_context::<Parts>()
         .ok_or_else(|| ApiError::internal("request Parts missing from context"))?;
-    Ok(parts
-        .headers
+    Ok(cookie_in(&parts.headers, name))
+}
+
+fn cookie_in(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(Cookie::split_parse)
         .filter_map(Result::ok)
         .find(|c| c.name() == name)
-        .map(|c| c.value().to_owned()))
+        .map(|c| c.value().to_owned())
 }
 
 pub fn token() -> Result<Option<SessionToken>, ApiError> {
     Ok(cookie(SESSION_COOKIE)?.map(SessionToken::from_cookie))
+}
+
+/// Signed-in admin of a request handled outside Leptos (no request context), if any.
+pub async fn admin_in(state: &AppState, headers: &HeaderMap) -> Result<Option<User>, ApiError> {
+    let Some(token) = cookie_in(headers, SESSION_COOKIE).map(SessionToken::from_cookie) else {
+        return Ok(None);
+    };
+    let user = state.accounts.authenticate(&token).await?;
+    Ok(user.filter(User::is_admin))
 }
 
 /// Signed-in user and their session, or `Unauthorized`.

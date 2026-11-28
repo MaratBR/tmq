@@ -1,6 +1,7 @@
--- role: 0 user, 1 admin. Codes live in accounts/store.rs; never renumber.
+-- role: 0 user, 1 admin, 2 banned (may not sign in). Codes live in accounts/store.rs;
+--   never renumber.
 -- session_epoch: copied into each session token; bumping it ends every session
---   of the user (password change).
+--   of the user (password change, ban).
 CREATE TABLE users (
     id            INTEGER PRIMARY KEY,
     username      TEXT    NOT NULL UNIQUE COLLATE NOCASE,

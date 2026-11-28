@@ -92,11 +92,13 @@ impl PasswordHash {
     }
 }
 
-/// What a user may do on the site. Admins change site settings and roles.
+/// What a user may do on the site. Admins change site settings and roles;
+/// banned users may not sign in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     User,
     Admin,
+    Banned,
 }
 
 /// User aggregate root.
@@ -108,6 +110,19 @@ pub struct User {
     pub(super) password_hash: PasswordHash,
     /// Session tokens carry it; they stop working once it moves on.
     pub(super) session_epoch: i64,
+}
+
+/// One page of the user list, newest first.
+pub struct UserPage {
+    pub users: Vec<User>,
+    /// 0-based, within `0..pages`.
+    pub page: u32,
+    /// At least 1, even with no users.
+    pub pages: u32,
+}
+
+impl UserPage {
+    pub const SIZE: u32 = 50;
 }
 
 impl User {

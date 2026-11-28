@@ -1,7 +1,7 @@
 //! SQLite persistence for the site context.
 
 use super::error::SiteError;
-use super::settings::{Counts, Settings, SiteName, Theme};
+use super::settings::{Backup, Counts, Settings, SiteName, Theme};
 use crate::backend::color::Color;
 use sqlx::SqlitePool;
 
@@ -79,5 +79,31 @@ impl SiteStore {
             surveys: n(surveys),
             responses: n(responses),
         })
+    }
+
+    /// A consistent copy of the database, written by `VACUUM INTO` to a temp file
+    /// that is read back and removed. Readers and writers carry on meanwhile.
+    pub async fn backup(&self) -> Result<Backup, SiteError> {
+        let internal = |e: &dyn std::fmt::Display| SiteError::Internal(e.to_string());
+        let id = crate::backend::crypto::random_bytes::<16>().map_err(|e| internal(&e))?;
+        let id: String = id.iter().map(|b| format!("{b:02x}")).collect();
+        let path = std::env::temp_dir().join(format!("tmq-backup-{id}.db"));
+        let target = path
+            .to_str()
+            .ok_or_else(|| internal(&"temp dir path is not UTF-8"))?;
+        let date: String = sqlx::query_scalar("SELECT date('now')")
+            .fetch_one(&self.pool)
+            .await?;
+        let made = sqlx::query("VACUUM INTO ?")
+            .bind(target)
+            .execute(&self.pool)
+            .await;
+        let file = match made {
+            Ok(_) => tokio::fs::read(&path).await.map_err(|e| internal(&e)),
+            Err(e) => Err(e.into()),
+        };
+        // also after a failed VACUUM INTO, which may leave a partial file
+        let _ = tokio::fs::remove_file(&path).await;
+        Ok(Backup { file: file?, date })
     }
 }

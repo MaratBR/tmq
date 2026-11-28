@@ -12,6 +12,9 @@ pub enum AccountError {
     /// Sign in failed. Same error for unknown user and bad password.
     #[error("wrong username or password")]
     WrongCredentials,
+    /// Right password, but an admin banned the account.
+    #[error("account banned")]
+    Banned,
     /// Signed-in user re-confirmed with a bad password.
     #[error("wrong password")]
     WrongPassword,

@@ -74,7 +74,14 @@ async fn main() {
     let site = state.site.clone();
     let cache_state = state.clone();
     let robots_site = state.site.clone();
+    let download_state = state.clone();
     let app = Router::new()
+        .route(
+            tmq::api::admin::DATABASE_PATH,
+            get(move |headers: axum::http::HeaderMap| {
+                tmq::api::admin::database_download(download_state.clone(), headers)
+            }),
+        )
         .route(
             "/robots.txt",
             get(move || {

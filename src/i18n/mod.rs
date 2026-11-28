@@ -255,6 +255,26 @@ pub struct Texts {
     pub you: &'static str,
     pub make_admin: &'static str,
     pub remove_admin: &'static str,
+    pub role_banned: &'static str,
+    pub ban: &'static str,
+    pub unban: &'static str,
+    /// Label of the admin sidebar.
+    pub admin_sections: &'static str,
+    pub admin_overview: &'static str,
+    pub database: &'static str,
+    pub database_hint: &'static str,
+    pub download_database: &'static str,
+    pub add_user: &'static str,
+    pub add_user_hint: &'static str,
+    pub new_user_admin: &'static str,
+    pub new_user_admin_hint: &'static str,
+    pub user_added: &'static str,
+    /// Label of a list's page links.
+    pub pages: &'static str,
+    pub page_previous: &'static str,
+    pub page_next: &'static str,
+    /// Page, of pages.
+    pub page_of: fn(u32, u32) -> String,
     pub sign_ups_closed: &'static str,
     /// "{before}<username>{after}" on the sign-in and sign-up pages
     pub signed_in_before: &'static str,
@@ -267,6 +287,7 @@ pub struct Texts {
     pub err_csrf: &'static str,
     pub err_demote_self: &'static str,
     pub err_last_admin: &'static str,
+    pub err_banned: &'static str,
 
     // editor
     pub my_surveys: &'static str,

@@ -15,19 +15,22 @@ type UserRow = (i64, String, String, i64, i64);
 /// Stored role codes (`users.role`). Never renumber.
 const ROLE_USER: i64 = 0;
 const ROLE_ADMIN: i64 = 1;
+const ROLE_BANNED: i64 = 2;
 
 fn role_code(role: Role) -> i64 {
     match role {
         Role::User => ROLE_USER,
         Role::Admin => ROLE_ADMIN,
+        Role::Banned => ROLE_BANNED,
     }
 }
 
 /// Unknown codes read as the least privileged role.
 fn role_from_code(code: i64) -> Role {
     match code {
+        ROLE_USER => Role::User,
         ROLE_ADMIN => Role::Admin,
-        _ => Role::User,
+        _ => Role::Banned,
     }
 }
 
@@ -62,14 +65,18 @@ impl AccountStore {
         &self,
         username: &Username,
         hash: &PasswordHash,
+        role: Role,
     ) -> Result<UserId, AccountError> {
-        sqlx::query_scalar("INSERT INTO users (username, password_hash) VALUES (?, ?) RETURNING id")
-            .bind(username.as_str())
-            .bind(&hash.0)
-            .fetch_one(&self.pool)
-            .await
-            .map(UserId)
-            .map_err(map_unique)
+        sqlx::query_scalar(
+            "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?) RETURNING id",
+        )
+        .bind(username.as_str())
+        .bind(&hash.0)
+        .bind(role_code(role))
+        .fetch_one(&self.pool)
+        .await
+        .map(UserId)
+        .map_err(map_unique)
     }
 
     pub async fn has_users(&self) -> Result<bool, AccountError> {
@@ -163,25 +170,37 @@ impl AccountStore {
         Ok(())
     }
 
-    /// Every user, oldest first.
-    pub async fn users(&self) -> Result<Vec<User>, AccountError> {
+    pub async fn count_users(&self) -> Result<u64, AccountError> {
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(u64::try_from(n).unwrap_or_default())
+    }
+
+    /// Users newest first, skipping `offset`.
+    pub async fn users(&self, limit: u32, offset: u64) -> Result<Vec<User>, AccountError> {
         let rows: Vec<UserRow> = sqlx::query_as(
-            "SELECT id, username, password_hash, role, session_epoch FROM users ORDER BY id",
+            "SELECT id, username, password_hash, role, session_epoch FROM users
+             ORDER BY id DESC LIMIT ? OFFSET ?",
         )
+        .bind(i64::from(limit))
+        .bind(i64::try_from(offset).unwrap_or(i64::MAX))
         .fetch_all(&self.pool)
         .await?;
         Ok(rows.into_iter().map(to_user).collect())
     }
 
     /// Refuses to demote the last admin, checked in the same statement.
+    /// A ban also ends every session of the user, so unbanning brings none back.
     pub async fn set_role(&self, id: UserId, role: Role) -> Result<(), AccountError> {
         let res = sqlx::query(
-            "UPDATE users SET role = ?1 WHERE id = ?2
+            "UPDATE users SET role = ?1, session_epoch = session_epoch + (?1 = ?4) WHERE id = ?2
              AND (?1 = ?3 OR EXISTS (SELECT 1 FROM users WHERE role = ?3 AND id != ?2))",
         )
         .bind(role_code(role))
         .bind(id.0)
         .bind(ROLE_ADMIN)
+        .bind(ROLE_BANNED)
         .execute(&self.pool)
         .await?;
         if res.rows_affected() == 0 {

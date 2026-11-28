@@ -9,4 +9,4 @@ mod user;
 pub use error::AccountError;
 pub use service::{AccountService, DEFAULT_ADMIN};
 pub use session::{SESSION_TTL_SECS, SessionToken};
-pub use user::{Password, Role, User, UserId, Username};
+pub use user::{Password, Role, User, UserId, UserPage, Username};
