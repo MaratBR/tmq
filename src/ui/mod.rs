@@ -2,6 +2,7 @@
 
 mod answered;
 mod auth;
+mod color_picker;
 mod draft;
 mod form;
 mod header;
@@ -59,6 +60,8 @@ pub fn App() -> impl IntoView {
     let site = Site::new();
     provide_context(site);
     let t = lang.texts();
+    // true while the next page loads; the router keeps the current one until then
+    let (routing, set_routing) = signal(false);
 
     view! {
         <Html {..} lang=lang.code() data-theme=move || site.theme.get()
@@ -68,8 +71,8 @@ pub fn App() -> impl IntoView {
         // read back by the client, see `site.rs`
         <Meta name="application-name" content=move || site.name.get()/>
         <Meta name="theme-color" content=move || site.primary_color.get()/>
-        <Router>
-            <Layout>
+        <Router set_is_routing=set_routing>
+            <Layout routing>
                 <Routes fallback=move || view! { <p class="page__empty">{t.page_not_found}</p> }>
                     <Route path=path!("") view=HomePage/>
                     <Route path=path!("sign-in") view=SignInPage/>
@@ -90,11 +93,17 @@ pub fn App() -> impl IntoView {
 
 /// Header and page frame. Focus mode drops the header and most of the margins.
 #[component]
-fn Layout(children: Children) -> impl IntoView {
+fn Layout(
+    /// The next page is loading.
+    routing: ReadSignal<bool>,
+    children: Children,
+) -> impl IntoView {
     let focus = focus_mode();
     view! {
-        {(!focus).then(|| view! { <Header/> })}
-        <main class="page" class:page--focus=focus>{children()}</main>
+        {(!focus).then(|| view! { <Header routing/> })}
+        <main class="page" class:page--focus=focus aria-busy=move || routing.get().then_some("true")>
+            {children()}
+        </main>
     }
 }
 

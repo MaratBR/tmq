@@ -5,12 +5,16 @@ use super::site::use_site;
 use leptos::prelude::*;
 
 #[component]
-pub fn Header() -> impl IntoView {
+pub fn Header(
+    /// The next page is loading: show the progress bar.
+    routing: ReadSignal<bool>,
+) -> impl IntoView {
     let auth = use_auth();
     let t = texts();
     let site = use_site();
     view! {
         <header class="header">
+            {move || routing.get().then(|| view! { <div class="header__progress" aria-hidden="true"></div> })}
             <a href="/" class="header__brand">{move || site.name.get()}</a>
             <nav class="header__nav">
                 <Transition fallback=|| ()>

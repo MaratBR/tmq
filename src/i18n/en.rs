@@ -167,6 +167,10 @@ pub static TEXTS: Texts = Texts {
     theme_hint: "The look of every page. Visitors still choose light or dark.",
     primary_color: "Primary color",
     primary_color_hint: "Buttons, links and highlights. Text on it turns dark or light to stay readable.",
+    preset_colors: [
+        "Blue", "Teal", "Green", "Amber", "Orange", "Red", "Pink", "Purple", "Graphite",
+    ],
+    custom_color: "Other color",
     survey_colors: "Allow survey colors",
     survey_colors_hint: "Survey owners can give a survey its own primary color.",
     save_settings: "Save settings",

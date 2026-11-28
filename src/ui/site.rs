@@ -81,7 +81,7 @@ fn page_site() -> PageSite {
         PageSite {
             name: meta("application-name").unwrap_or_else(|| "tmq".into()),
             primary_color: meta("theme-color").unwrap_or_else(|| "#2f5bea".into()),
-            theme: theme.unwrap_or_else(|| "blocky".into()),
+            theme: theme.unwrap_or_else(|| "pane".into()),
         }
     }
 }

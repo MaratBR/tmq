@@ -1,4 +1,4 @@
-/* Theme: Blocky (the default; Station, Silk and Pane follow at the end of this file)
+/* Theme: Blocky (base tokens; Station, Silk and Pane, the default, follow at the end of this file)
    Flat paper cards on a soft edge, 2px ink borders on controls, square corners,
    one blue accent.
    Each color is light-dark(light, dark). color-scheme picks the side:
@@ -61,7 +61,7 @@
 /* Text on the primary color: white on darker colors, near-black on lighter ones.
    Redeclared wherever --color-primary is overridden, since a custom property
    resolves var() where it is declared. */
-:root, .survey--tinted {
+:root, .survey--tinted, .swatch {
   --color-on-primary: oklch(from var(--color-primary) clamp(0.15, (0.68 - l) * 1000, 1) 0 0);
 }
 :root[data-mode="light"] { color-scheme: light; }
@@ -90,6 +90,36 @@ code {
 :focus-visible { outline: var(--border) solid var(--color-primary); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
+}
+
+/* Loading bar: a primary streak along the top of the window while the next page loads.
+   It waits a moment, so quick navigations show nothing. */
+.header__progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--color-primary) 20%, transparent);
+  opacity: 0;
+  animation: header-progress-in 0.2s 0.15s forwards;
+}
+.header__progress::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: var(--color-primary);
+  animation: header-progress-slide 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes header-progress-in { to { opacity: 1; } }
+@keyframes header-progress-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .header__progress::after { width: 100%; animation: none; }
 }
 
 /* Header: sits on the page, no bar of its own */
@@ -354,18 +384,47 @@ code {
 .field__label { font-size: 1.0625rem; font-weight: 700; line-height: 1.4; }
 .field__hint { font-size: 0.875rem; color: var(--color-muted); }
 
-/* Textbox: one-line text input */
-/* Native color picker, framed like a field */
-.color-input {
-  width: 4.5rem;
-  height: 3rem;
-  padding: 0.25rem;
-  cursor: pointer;
-  background: var(--color-field);
-  border: var(--border) solid var(--color-line);
+/* Swatches: preset colors, then one that opens the native picker. Each swatch sets
+   --color-primary on itself; the picked one wears a ring and a check. */
+.swatches { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  background: var(--color-primary);
+  border: 0;
   border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  cursor: pointer;
+  transition: box-shadow var(--ease);
 }
-.color-input:hover { box-shadow: var(--hover-ring); }
+.swatch:hover { box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12), 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-surface-line); }
+.swatch:is([aria-pressed="true"], .swatch--picked) {
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12), 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-text);
+}
+.swatch:is([aria-pressed="true"], .swatch--picked)::after {
+  content: "";
+  width: 0.375rem;
+  height: 0.75rem;
+  margin-top: -3px;
+  border: solid var(--color-on-primary);
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+/* the custom swatch shows a color wheel until it holds a color of its own */
+.swatch--custom:not(.swatch--picked) {
+  background: conic-gradient(#e8590c, #f2b200, #1f8a4c, #0e8a8a, #2f5bea, #7c3aed, #d6336c, #e8590c);
+}
+/* outside the ring, in text color since --color-primary here is the swatch's own */
+.swatches .swatch:is(:focus-visible, :has(.swatch__input:focus-visible)) { outline: 2px solid var(--color-text); outline-offset: 6px; }
+/* covers the swatch, so a click opens the picker */
+.swatch__input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+
+/* Textbox: one-line text input */
 .textbox {
   width: 100%;
   height: 3rem;
@@ -1078,7 +1137,7 @@ fieldset.builder__question { min-width: 0; margin: 0; gap: 1.25rem; }
   .notice__title, .admin__title, .surveys__title) { letter-spacing: -0.03em; }
 
 /* Fields: grey 1px edge, ink on hover, 2px ink line on focus */
-:root[data-theme="station"] :is(.textbox, .stepper, .editor, .color-input, .choice):hover:not(:has(:disabled)) {
+:root[data-theme="station"] :is(.textbox, .stepper, .editor, .choice):hover:not(:has(:disabled)) {
   border-color: var(--color-ink);
 }
 :root[data-theme="station"] .textbox:focus-visible,
@@ -1282,10 +1341,10 @@ fieldset.builder__question { min-width: 0; margin: 0; gap: 1.25rem; }
 :root[data-theme="silk"] .admin__role { border-radius: var(--pill); }
 
 /* Fields: filled, a hairline edge that darkens on hover and glows on focus */
-:root[data-theme="silk"] :is(.textbox, .stepper, .editor, .color-input, .choice, .button--outline) {
+:root[data-theme="silk"] :is(.textbox, .stepper, .editor, .choice, .button--outline) {
   transition: border-color var(--ease), box-shadow var(--ease), background-color var(--ease);
 }
-:root[data-theme="silk"] :is(.textbox, .stepper, .editor, .color-input, .choice):hover:not(:has(:disabled)) {
+:root[data-theme="silk"] :is(.textbox, .stepper, .editor, .choice):hover:not(:has(:disabled)) {
   border-color: var(--color-line-strong);
 }
 :root[data-theme="silk"] .textbox:focus-visible,
@@ -1385,24 +1444,20 @@ fieldset.builder__question { min-width: 0; margin: 0; gap: 1.25rem; }
   border-radius: 50%;
 }
 
-/* Theme: Pane, under <html data-theme="pane">
-   After Windows 11: a soft grey ground faintly tinted by the primary color, layered panels
-   with a hairline edge and a whisper of shadow, 4px controls and 8px panels, the Segoe UI
-   Variable font where it exists. Fields carry a darker bottom stroke that turns into the
-   primary on focus; picked items show a short primary pill on their left edge; switches are
-   pills whose knob grows on hover. Hover tints a shade, press dims; nothing lifts. */
+/* Theme: Pane (the default), under <html data-theme="pane">
+   Layered and calm: a soft grey ground faintly tinted by the primary color, panels with a
+   hairline edge and a whisper of shadow, 6px controls and 10px panels. Fields have an even
+   grey edge that turns primary with a soft ring on focus; picked tiles take a primary tint;
+   editor tabs sit over a primary underline. Hover tints a shade, press darkens; nothing lifts. */
 :root[data-theme="pane"] {
   --color-bg: light-dark(#f3f3f3, #202020);
   --color-surface: light-dark(#fbfbfb, #2b2b2b);
   --color-surface-line: light-dark(#e5e5e5, #3a3a3a);
   --color-field: light-dark(#fff, #323232);
   --color-field-hover: light-dark(#f9f9f9, #383838);
-  --color-field-focus: light-dark(#fff, #1f1f1f);
-  /* control edges; the strong one is a field's bottom stroke, 3:1 against the field */
+  /* control edges; the strong one outlines fields, 3:1 against the field */
   --color-line: light-dark(#e0e0e0, #404040);
-  --color-line-strong: light-dark(#868686, #9a9a9a);
-  /* a standard button's darker bottom edge */
-  --color-control-edge: light-dark(#cccccc, #2e2e2e);
+  --color-line-strong: light-dark(#868686, #8a8a8a);
   --color-control: light-dark(#fefefe, #373737);
   --color-control-hover: light-dark(#f6f6f6, #3d3d3d);
   --color-control-press: light-dark(#f3f3f3, #323232);
@@ -1425,11 +1480,10 @@ fieldset.builder__question { min-width: 0; margin: 0; gap: 1.25rem; }
   --hover-ring: 0 0 0 0 transparent;
   --ease: 0.167s cubic-bezier(0, 0, 0, 1);
   --border: 1px;
-  --radius: 4px;
-  --radius-card: 8px;
-  --font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", Inter, system-ui, sans-serif;
+  --radius: 6px;
+  --radius-card: 10px;
 
-  /* Mica: the ground takes a faint wash of the primary color */
+  /* the ground takes a faint wash of the primary color */
   background:
     radial-gradient(120% 70% at 0 0, color-mix(in srgb, var(--color-primary) 10%, transparent), transparent 70%),
     radial-gradient(90% 60% at 100% 100%, color-mix(in srgb, var(--color-primary) 6%, transparent), transparent 70%)
@@ -1454,36 +1508,21 @@ fieldset.builder__question { min-width: 0; margin: 0; gap: 1.25rem; }
   font-weight: 600;
   background: var(--color-control);
   border-color: var(--color-line);
-  border-bottom-color: var(--color-control-edge);
   transition: background-color var(--ease);
 }
 :root[data-theme="pane"] .header__account:hover { transform: none; box-shadow: none; background: var(--color-control-hover); }
 :root[data-theme="pane"] .header__avatar { font-weight: 600; border-radius: 50%; }
 
-/* Menus: an acrylic flyout; the current option carries the pill */
+/* Menus: a floating panel; the current option is shaded */
 :root[data-theme="pane"] .lang__menu {
   padding: 0.25rem;
-  background: light-dark(rgb(252 252 252 / 0.85), rgb(44 44 44 / 0.9));
+  background: var(--color-surface);
   border-color: var(--color-surface-line);
   border-radius: var(--radius-card);
   box-shadow: var(--flyout-shadow);
-  backdrop-filter: saturate(150%) blur(30px);
 }
-:root[data-theme="pane"] .lang__option { position: relative; padding-left: 0.875rem; }
-:root[data-theme="pane"] .lang__option[aria-current="true"] { font-weight: 400; background: var(--color-hover); }
-
-/* the selection pill: a short rounded bar in the primary on an item's left edge */
-:root[data-theme="pane"] :is(.lang__option[aria-current="true"], .choice:has(.choice__input:checked))::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 0.1875rem;
-  width: 3px;
-  height: 1rem;
-  margin-top: -0.5rem;
-  background: var(--color-primary);
-  border-radius: 2px;
-}
+:root[data-theme="pane"] .lang__option { border-radius: var(--radius); }
+:root[data-theme="pane"] .lang__option[aria-current="true"] { font-weight: 600; background: var(--color-hover); }
 
 /* Panels and titles */
 :root[data-theme="pane"] .card { border-color: var(--color-surface-line); box-shadow: var(--card-shadow); }
@@ -1496,25 +1535,24 @@ fieldset.builder__question { min-width: 0; margin: 0; gap: 1.25rem; }
 :root[data-theme="pane"] :is(.field__label, .question__label, .admin__user-name, .surveys__name) { font-weight: 600; }
 :root[data-theme="pane"] .admin__stat-value { font-weight: 600; }
 
-/* Fields: a hairline box over a darker bottom stroke; focus turns the stroke into a 2px primary line */
-:root[data-theme="pane"] :is(.textbox, .stepper, .editor, .color-input) {
-  border-color: var(--color-line);
-  border-bottom-color: var(--color-line-strong);
-  transition: background-color var(--ease), box-shadow var(--ease);
+/* Fields: an even grey edge; focus turns it primary inside a soft primary ring */
+:root[data-theme="pane"] :is(.textbox, .stepper, .editor) {
+  border-color: var(--color-line-strong);
+  transition: background-color var(--ease), border-color var(--ease), box-shadow var(--ease);
 }
-:root[data-theme="pane"] :is(.textbox, .stepper, .editor, .color-input):hover:not(:has(:disabled)) { background: var(--color-field-hover); }
+:root[data-theme="pane"] :is(.textbox, .stepper, .editor):hover:not(:has(:disabled)) { box-shadow: none; background: var(--color-field-hover); }
 :root[data-theme="pane"] .textbox:focus,
 :root[data-theme="pane"] .stepper:has(.stepper__input:focus),
 :root[data-theme="pane"] .editor:has(.editor__input:focus) {
   outline: none;
-  background: var(--color-field-focus);
-  border-bottom-color: var(--color-primary);
-  box-shadow: inset 0 -1px 0 var(--color-primary);
+  background: var(--color-field);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 22%, transparent);
 }
 :root[data-theme="pane"] .stepper__button:first-child { border-right-color: var(--color-line); }
 :root[data-theme="pane"] .stepper__button:last-child { border-left-color: var(--color-line); }
 :root[data-theme="pane"] .stepper__button:active { color: var(--color-muted); background: var(--color-hover); }
-/* editor tabs: words, the picked one bold over a short primary bar */
+/* editor tabs: words, the picked one bold over a primary underline */
 :root[data-theme="pane"] :is(.editor__bar, .editor__foot) { border-color: var(--color-line); }
 :root[data-theme="pane"] .editor__tab { position: relative; font-weight: 400; color: var(--color-muted); border: 0; }
 :root[data-theme="pane"] .editor__tab:hover { color: var(--color-text); }
@@ -1522,13 +1560,11 @@ fieldset.builder__question { min-width: 0; margin: 0; gap: 1.25rem; }
 :root[data-theme="pane"] .editor__tab[aria-selected="true"]::after {
   content: "";
   position: absolute;
-  bottom: 0.25rem;
-  left: 50%;
-  width: 1rem;
-  height: 3px;
-  margin-left: -0.5rem;
+  right: 0.75rem;
+  bottom: -1px;
+  left: 0.75rem;
+  height: 2px;
   background: var(--color-primary);
-  border-radius: 2px;
 }
 :root[data-theme="pane"] .editor__tool { border-radius: var(--radius); }
 :root[data-theme="pane"] .upload__zone { border-color: var(--color-line-strong); border-radius: var(--radius-card); }
@@ -1537,7 +1573,7 @@ fieldset.builder__question { min-width: 0; margin: 0; gap: 1.25rem; }
 :root[data-theme="pane"] .upload__badge { border-radius: var(--radius); }
 :root[data-theme="pane"] .upload__remove { border-left-color: var(--color-line); }
 
-/* Choice tiles: a quiet row; the picked one takes a faint primary tint and the pill */
+/* Choice tiles: a quiet row; the picked one takes a faint primary tint */
 :root[data-theme="pane"] .choice {
   font-weight: 400;
   border-color: var(--color-line);
@@ -1563,9 +1599,8 @@ fieldset.builder__question { min-width: 0; margin: 0; gap: 1.25rem; }
 :root[data-theme="pane"] .choice__input:checked + .choice__mark { background: var(--color-primary); border-color: var(--color-primary); }
 :root[data-theme="pane"] .choice__input:checked + .choice__mark::after { border-color: var(--color-on-primary); border-width: 0 2px 2px 0; }
 :root[data-theme="pane"] .choice__input:checked + .choice__mark--round::after { width: 0.5rem; height: 0.5rem; background: var(--color-on-primary); }
-:root[data-theme="pane"] .choice:hover .choice__input:checked + .choice__mark--round::after { width: 0.625rem; height: 0.625rem; }
 
-/* Switch: a pill with a small knob that grows on hover and slides over when on */
+/* Switch: a pill whose knob slides over when on */
 :root[data-theme="pane"] .switch__track {
   width: 2.5rem;
   height: 1.25rem;
@@ -1575,58 +1610,45 @@ fieldset.builder__question { min-width: 0; margin: 0; gap: 1.25rem; }
 }
 :root[data-theme="pane"] .switch:hover .switch__track { box-shadow: none; background: var(--color-hover); }
 :root[data-theme="pane"] .switch__track::after {
-  top: 3px;
-  left: 3px;
-  width: 12px;
-  height: 12px;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
   background: var(--color-lead);
   border-radius: 50%;
-  transition: left var(--ease), top var(--ease), width var(--ease), height var(--ease);
+  transition: left var(--ease);
 }
-:root[data-theme="pane"] .switch:hover .switch__track::after { top: 2px; left: 2px; width: 14px; height: 14px; }
 :root[data-theme="pane"] .switch__input:checked + .switch__track { background: var(--color-primary); border-color: var(--color-primary); }
-:root[data-theme="pane"] .switch__input:checked + .switch__track::after { left: calc(100% - 12px - 3px); background: var(--color-on-primary); }
-:root[data-theme="pane"] .switch:hover .switch__input:checked + .switch__track::after { left: calc(100% - 14px - 2px); }
+:root[data-theme="pane"] .switch__input:checked + .switch__track::after { left: calc(100% - 14px - 2px); background: var(--color-on-primary); }
 :root[data-theme="pane"] .switch__input:focus-visible + .switch__track { outline: var(--focus); outline-offset: 1px; }
 
-/* Buttons: compact, a darker bottom edge; hover tints, press dims the label */
+/* Buttons: compact and flat; hover tints, press darkens */
 :root[data-theme="pane"] .button {
   height: 2.5rem;
   padding: 0 1.25rem;
-  font-weight: 400;
+  font-weight: 500;
   transition: background-color var(--ease), color var(--ease), text-decoration-color var(--ease);
 }
 :root[data-theme="pane"] .button--link { height: auto; padding: 0; font-weight: 600; }
 :root[data-theme="pane"] :is(.button--primary, .button--danger),
 :root[data-theme="pane"] :is(.button--primary, .button--danger):is(:hover, :active):not(:disabled) {
   transform: none;
-  box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.25);
+  box-shadow: none;
 }
 :root[data-theme="pane"] .button--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 90%, var(--color-bg)); }
 :root[data-theme="pane"] .button--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--color-error) 90%, var(--color-bg)); }
-:root[data-theme="pane"] .button--primary:active:not(:disabled) {
-  color: color-mix(in srgb, var(--color-on-primary) 80%, transparent);
-  background: color-mix(in srgb, var(--color-primary) 80%, var(--color-bg));
-}
-:root[data-theme="pane"] .button--danger:active:not(:disabled) {
-  color: color-mix(in srgb, var(--color-on-error) 80%, transparent);
-  background: color-mix(in srgb, var(--color-error) 80%, var(--color-bg));
-}
+:root[data-theme="pane"] .button--primary:active:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 85%, #000); }
+:root[data-theme="pane"] .button--danger:active:not(:disabled) { background: color-mix(in srgb, var(--color-error) 85%, #000); }
 :root[data-theme="pane"] :is(.button--secondary, .button--outline),
 :root[data-theme="pane"] :is(.button--secondary, .button--outline):is(:hover, :active):not(:disabled) {
   color: var(--color-text);
   background: var(--color-control);
   border: 1px solid var(--color-line);
-  border-bottom-color: var(--color-control-edge);
   transform: none;
   box-shadow: none;
 }
 :root[data-theme="pane"] :is(.button--secondary, .button--outline):hover:not(:disabled) { background: var(--color-control-hover); }
-:root[data-theme="pane"] :is(.button--secondary, .button--outline):active:not(:disabled) {
-  color: var(--color-muted);
-  background: var(--color-control-press);
-  border-bottom-color: var(--color-line);
-}
+:root[data-theme="pane"] :is(.button--secondary, .button--outline):active:not(:disabled) { background: var(--color-control-press); }
 :root[data-theme="pane"] .button--outline { height: 2.25rem; padding: 0 1rem; }
 
 /* Section numbers: small rounded badges */

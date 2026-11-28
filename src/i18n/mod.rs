@@ -242,6 +242,9 @@ pub struct Texts {
     pub theme_hint: &'static str,
     pub primary_color: &'static str,
     pub primary_color_hint: &'static str,
+    /// Names of `ui::color_picker::PRESETS`, in order.
+    pub preset_colors: [&'static str; 9],
+    pub custom_color: &'static str,
     pub survey_colors: &'static str,
     pub survey_colors_hint: &'static str,
     pub save_settings: &'static str,

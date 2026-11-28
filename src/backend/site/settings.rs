@@ -38,13 +38,13 @@ impl fmt::Display for SiteName {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Theme {
     /// Flat paper cards, 2px ink borders, square corners.
-    #[default]
     Blocky,
     /// Wayfinding signs: white panels, sections as stops on a route line.
     Station,
     /// Soft and rounded: translucent panels, pill buttons, hairline fields.
     Silk,
-    /// After Windows 11: a tinted ground, layered panels, fields underlined in the accent.
+    /// Layered and calm: a tinted ground, hairline panels, fields ringed in the accent.
+    #[default]
     Pane,
 }
 

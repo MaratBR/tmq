@@ -104,7 +104,7 @@ mod tests {
         assert!(s.hide_from_search);
         assert_eq!(s.primary_color, Color::DEFAULT_PRIMARY);
         assert!(s.survey_colors);
-        assert_eq!(s.theme, crate::backend::site::Theme::Blocky);
+        assert_eq!(s.theme, crate::backend::site::Theme::Pane);
 
         let (site, ..) = setup(false).await;
         assert!(!site.get().hide_from_search);

@@ -1,5 +1,6 @@
 use crate::api::admin::{AdminUserView, AdminView, SetAdmin, admin_overview};
 use crate::ui::auth::CsrfField;
+use crate::ui::color_picker::ColorPicker;
 use crate::ui::form::FormStatus;
 use crate::ui::lang_picker::texts;
 use crate::ui::site::{THEMES, use_site};
@@ -33,6 +34,7 @@ fn Dashboard(view: AdminView, set_admin: ServerAction<SetAdmin>) -> impl IntoVie
     let save = use_site().save;
     let saved = Signal::derive(move || save.value().get().map(|r| r.map(|_| ())));
     let settings = view.settings;
+    let primary = RwSignal::new(settings.primary_color.clone());
     let stats = [
         (view.users_count, t.count_users),
         (view.surveys_count, t.count_surveys),
@@ -100,12 +102,12 @@ fn Dashboard(view: AdminView, set_admin: ServerAction<SetAdmin>) -> impl IntoVie
                         </select>
                         <span class="field__hint">{t.theme_hint}</span>
                     </label>
-                    <label class="field">
+                    <div class="field">
                         <span class="field__label">{t.primary_color}</span>
-                        <input class="color-input" type="color" name="primary_color"
-                            value=settings.primary_color required/>
+                        <ColorPicker value=primary on_pick=move |c| primary.set(c)
+                            label=t.primary_color name="primary_color"/>
                         <span class="field__hint">{t.primary_color_hint}</span>
-                    </label>
+                    </div>
                     <label class="switch">
                         <input class="switch__input" type="checkbox" role="switch"
                             name="survey_colors" checked=settings.survey_colors/>

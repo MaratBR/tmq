@@ -8,6 +8,7 @@ use crate::api::editor::{
 use crate::api::site::site_info;
 use crate::i18n::Texts;
 use crate::ui::auth::{CsrfField, csrf};
+use crate::ui::color_picker::ColorPicker;
 use crate::ui::form::FormStatus;
 use crate::ui::lang_picker::texts;
 use crate::ui::site::use_site;
@@ -157,8 +158,7 @@ fn ColorField(color: RwSignal<Option<String>>) -> impl IntoView {
     let toggle = move |ev| {
         color.set(event_target_checked(&ev).then(|| picked.get_untracked()));
     };
-    let pick = move |ev| {
-        let value = event_target_value(&ev);
+    let pick = move |value: String| {
         picked.set(value.clone());
         color.set(Some(value));
     };
@@ -177,11 +177,10 @@ fn ColorField(color: RwSignal<Option<String>>) -> impl IntoView {
                                 <span class="field__hint">{t.survey_own_color_hint}</span>
                             </span>
                         </label>
-                        <label class="field" hidden=move || !own()>
+                        <div class="field" hidden=move || !own()>
                             <span class="field__label">{t.survey_color}</span>
-                            <input class="color-input" type="color"
-                                prop:value=move || picked.get() on:input=pick/>
-                        </label>
+                            <ColorPicker value=picked on_pick=pick label=t.survey_color/>
+                        </div>
                     </div>
                 })
             })}

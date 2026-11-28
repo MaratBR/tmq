@@ -2,7 +2,7 @@
 
 Self-hosted survey site. Make surveys, share them, read answers.
 
-Rust end to end: [Leptos](https://leptos.dev) (SSR + hydration) on [Axum](https://github.com/tokio-rs/axum), SQLite via [sqlx](https://github.com/launchbadge/sqlx). Plain CSS with BEM, themed: Blocky (default), Station, Silk and Pane, each light and dark.
+Rust end to end: [Leptos](https://leptos.dev) (SSR + hydration) on [Axum](https://github.com/tokio-rs/axum), SQLite via [sqlx](https://github.com/launchbadge/sqlx). Plain CSS with BEM, themed: Pane (default), Blocky, Station and Silk, each light and dark.
 
 ## Dev
 
@@ -160,7 +160,7 @@ src/
     draft.rs           unsent answers kept in the browser (localStorage, files in IndexedDB)
     answered.rs        surveys this browser answered (localStorage), for the second-response warning
     markdown.rs        safe Markdown rendering
-style/main.css         BEM styles; themes Blocky (top token block); Station, Silk, Pane (end, under data-theme)
+style/main.css         BEM styles; themes Blocky (top token block); Station, Silk, Pane (default) (end, under data-theme)
 public/fonts/          vendored webfonts (Inter, OFL), copied into the site root
 deploy/run.sh          starts a dist folder with production defaults
 deploy/https.sh        runs a dist folder behind Caddy (HTTPS, HTTP/2, HTTP/3)
@@ -175,11 +175,11 @@ docs/plans/            designs not built yet
 Admins pick the site's theme on the admin page: Blocky (flat paper cards, 2px ink borders),
 Station (signal-grey ground, borderless white panels, survey sections drawn as stops on
 a route line on wide screens), Silk (soft shadows, rounded panels, pill buttons, system font)
-or Pane (after Windows 11: a faintly tinted ground, layered panels, fields underlined in the accent, pill toggles). It is set as `<html data-theme>`; visitors still pick light
+or Pane, the default (a faintly tinted ground, layered hairline panels, fields ringed in the accent, pill toggles). It is set as `<html data-theme>`; visitors still pick light
 or dark.
 
 
-Admins pick the site's primary color on the admin page; text on it turns dark or light by
+Admins pick the site's primary color on the admin page, from nine presets or any color; text on it turns dark or light by
 itself (`--color-on-primary` in `style/main.css`). With "Allow survey colors" on, a survey
 owner can give a survey its own color in the editor; turning it off shows every survey in the
 site color (stored survey colors are kept).
